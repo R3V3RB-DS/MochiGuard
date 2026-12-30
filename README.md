@@ -21,6 +21,9 @@ home screen to see those devices and hunt them, tap your hero to play, or double
 4. Set the flash address to `0x0`, choose the file and press **Program**.
 5. Press the RST button. Flashing this way erases MochiGuard's settings.
 
+> **White screen after the first flash?** Some CYD boards do this, and nothing is broken. MochiGuard just doesn't know your screen type yet.
+> On your phone, join its WiFi, go through [setup](#set-it-up) and choose your board there. The page works even while the screen is white.
+
 ### Install a newer version without a computer
 
 From version 9 on, MochiGuard can be updated over your home WiFi, from any phone or computer:
