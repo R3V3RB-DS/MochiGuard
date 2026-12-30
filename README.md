@@ -9,12 +9,12 @@ home screen to see those devices and hunt them, tap your hero to play, or double
 ![Taro, Mochi, Boba and Eclipse](docs/heroes.png)
 
 > **Early version.** Used on real 2.8" boards so far: setup, the portal, no-WiFi mode, menu, lists, log, screen rotation, fox hunt, full sweep, radar,
-> grown-ups mode, updating from a phone through the portal, playing with your hero, the mini game, badges, and the Flipper Zero and Bluetooth flood alerts.
+> grown-ups mode, updating from a phone through the portal, playing with your hero, the mini game, badges, and the Flipper Zero, Bluetooth flood and Bluetooth keyboard alerts.
 > Only tested on a computer: updating over home WiFi, sound, the memory card, and the WiFi attack on your own network, port scan, tracker and skimmer alerts.
 
 ## Put it on your board
 
-1. Get `mochiguard-cyd.bin` (or build it, see below).
+1. Download `mochiguard-cyd.bin` from the [latest release](https://github.com/R3V3RB-DS/MochiGuard/releases/latest) (or build it, see below).
 2. Plug the board into a computer with a USB **data** cable. If one USB socket is not recognised, try the other.
 3. In Chrome or Edge, open <https://espressif.github.io/esptool-js/>, set the baud rate to 460800, press
    **Connect** and pick the board. If it will not connect, hold BOOT while you press **Connect**.
@@ -49,7 +49,7 @@ your normal browser.
 For the next 10 minutes MochiGuard learns which devices and access points belong to you. After setup, the hotspot
 password is different every time and is shown on the screen, with a QR code to scan.
 
-- **Tap a number** on the home screen (trackers, cameras, on WiFi, Bluetooth, networks) to see those devices. Tap one to fox hunt it, allow it or learn about it.
+- **Tap a number** on the home screen (hackers, trackers, cameras, on WiFi, Bluetooth, networks) to see those devices. Tap one to fox hunt it, allow it or learn about it.
 - **Tap your hero** to play with them. See [Heroes](#heroes).
 - **Double tap** for the menu, then press **Settings, Portal** to change anything on your phone. On a board without touch, press BOOT twice. The portal closes when
   you press Done, when your phone leaves its WiFi, or after 5 quiet minutes.
@@ -98,6 +98,9 @@ If nothing is unusual and no alert is waiting for an answer, the threat level go
 up during a sweep. "All clear" means nothing MochiGuard can hear: see [what it cannot do](#what-it-cannot-do).
 
 ## Nearby
+
+**Hackers** on the home screen counts everything to do with hacking: Flipper Zeros, attack tools, unknown keyboards, fake hotspots and skimmer parts that are near now, plus whoever attacked in the last
+half hour. Each counts once, and devices you allowed don't count. Forged WiFi attacks and floods hide their sender, so each kind counts as one. The number is a clue: owning a gadget is not a crime. Tap it for the list, to hunt a device or learn about an attack.
 
 The home screen counts each thing once, and only what is close by:
 
@@ -247,11 +250,13 @@ A tool that only listens, or that has been renamed and does nothing, can't be to
 | Evil-Cardputer, Evil-M5 | Only with a hotspot name that starts with Evil-M5 or Evil-Cardputer | Trap hotspot, evil portal, evil twin, name floods, Bluetooth keyboard, DHCP attacks on your WiFi |
 | Bruce, GhostESP, NEMO | Only their standard hotspots | Deauth, fake networks, evil portal, Bluetooth floods |
 | WiFi Pineapple | Its maker address or setup hotspot | Deauth, trap hotspot, evil twin |
+| RaspyJack and other Raspberry Pi tools | No. A keyboard on a Raspberry Pi is called that, but not which tool runs on it | Deauth, fake networks, evil portal, Bluetooth floods, Bluetooth keyboard, and on your WiFi: network sweep, router impostor, name poisoning |
 | ESP8266 Deauther, O.MG cable | Only their standard hotspots | Deauth, fake networks |
 
 ## What it cannot do
 
 - **It cannot see what a Bluetooth keyboard types,** or attacks on a connection that already exists. It sees the keyboard offering itself, before it connects.
+  Some attacks, such as BlueDucky (CVE-2023-45866), connect straight to a phone or computer without ever showing up. Updates fix those, so keep devices up to date and Bluetooth off when you don't need it.
   A Flipper Zero on a USB cable makes no radio signal, so that is invisible too.
 - **A fake hotspot with a password** under someone else's network name looks like a second access point. Only copies of your own WiFi are always reported.
 - **Televisions, printers and whatever was already open for pairing when it started** don't set off the pairing alert.

@@ -4,7 +4,7 @@
 
 namespace around {
 enum Group : uint8_t { Trackers, Cameras, Flippers, Skimmers, Tools, OtherBluetooth, Networks, OnWifi, GroupCount,
-  AllBluetooth };  // the last one is every Bluetooth device, whatever its type
+  AllBluetooth, Hackers };  // every Bluetooth device, and everything to do with hacking: gadgets nearby and recent attacks
 const char* title(Group g);
 struct Item {
   mc::Mac mac;
@@ -24,6 +24,7 @@ struct Item {
   bool far = false;       // in range, but not close by
   uint8_t points = 1;     // for a network, how many access points it has
   uint8_t alike = 1;      // in a page of rows: how many look just like this one
+  mc::Threat attack = mc::Threat::Count;  // for a recent attack, rather than a device
   uint32_t kin = 0;       // says which look-alikes, for page(). 0 when it can be told apart
 };
 // Calls fn for everything in range: heard in the last minute or so, see near() of each kind. repeats: also what is only another
@@ -34,6 +35,8 @@ void each(void (*fn)(const Item& i, void* ctx), void* ctx, bool repeats = false)
 void count(int out[GroupCount], int* far = nullptr);
 // Trackers, cameras, Flippers, skimmers and tools that are neither allowed nor with their owner.
 int unusual(int out[OtherBluetooth]);
+// Hacking gadgets nearby that aren't allowed, and whoever attacked in the last half hour. Each counts once.
+int hackers();
 // Every Bluetooth device close by, whatever its type.
 int bluetooth();
 // The two big counters on the home screen, evened out so they don't jump about.

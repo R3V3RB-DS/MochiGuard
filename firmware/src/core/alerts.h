@@ -39,6 +39,9 @@ class AlertCenter : public EventSink {
   // How worrying things are, from what happened in the last half hour.
   enum class Level : uint8_t { Calm, Raised, High, Attack };
   Level level() const;
+  // Who attacked in the last half hour, newest first, each counted once. Forged attacks hide their sender, so of those each kind counts as one.
+  // Leaves out allowed devices, and threats that only say that something is around.
+  int attackers(const Alert** out, int cap) const;
   // A full sweep found nothing, so alerts that were already dealt with stop counting.
   void allClear() { if (openCount()) return; clearAt_ = now_; cleared_ = true; }
   // Goes up with every sign of an attack, also ones that are not shown again.

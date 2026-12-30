@@ -44,7 +44,7 @@ bool hobbyChip(const Mac& m) {
   Mac real = m;
   real.b[0] &= uint8_t(~2);  // the ESP8266 sets this bit for its own hotspot
   const char* b = brandOf(real);
-  return b && !strncmp(b, "ESP32", 5);
+  return b && (!strncmp(b, "ESP32", 5) || !strcmp(b, "Raspberry Pi"));
 }
 
 static bool hasNoCase(const char* s, const char* what) {

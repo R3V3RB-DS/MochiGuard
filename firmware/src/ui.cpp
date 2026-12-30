@@ -145,97 +145,118 @@ static void bar(Gfx& g, int x, int y, int w, int h, int percent, uint32_t colour
 
 // ---- home ----
 
-static void homeHeroPos(Gfx& g, int& cx, int& cy, int& r) {
-  if (g.width() > g.height()) { r = std::min(g.height() * (big(g) ? 27 : 31) / 100, g.width() * 23 / 100); cx = r + 3; cy = r + 3; }
-  else { r = g.width() * 23 / 100; cx = r + 2; cy = r + 4; }
+// Where everything goes. The hero gets all the room that is left. The strip at the bottom has nothing else to press, so it is the place to double tap.
+struct HomePlan { bool wide; int cx, cy, r, x, y, w, meter, top, foot; };
+static HomePlan homePlan(Gfx& g) {
+  int W = g.width(), H = g.height(), m = margin(g);
+  bool b = big(g);
+  HomePlan p;
+  p.wide = W > H;
+  int small = tiny(g)->line(), tile = label(g)->line() + small;
+  p.foot = H - (b ? 58 : 39);
+  if (p.wide) {
+    p.w = b ? 204 : 130; p.x = W - p.w - (b ? m : 6); p.y = b ? 12 : 5;
+    p.r = std::min(b ? 116 : 89, std::min(p.x - 6, p.foot - 4) / 2);
+    p.cx = (p.x - 2) / 2; p.cy = p.foot / 2 + 1;
+    p.meter = p.y + title(g)->line() + body(g)->line() + small + (b ? 8 : 4);
+    p.top = p.meter + small + (b ? 16 : 10);
+  } else {
+    p.x = m; p.w = W - 2 * m; p.y = 5; p.meter = 7;
+    p.top = p.foot - 2 * tile - 8;
+    int head = p.y + title(g)->line() + small + 4;
+    p.r = std::min(W / 2 - 4, (p.top - 3 - head) / 2);
+    p.cx = W / 2; p.cy = head + p.r;
+  }
+  return p;
 }
 
-// Where the counters go. i counts only the ones that are shown.
+// Where the counters go. i counts only the ones that are shown, 5 or 6 of them.
 static Button tileBox(Gfx& g, int count, int i) {
-  int W = g.width(), H = g.height(), m = margin(g), cx, cy, r;
-  bool wide = W > H, b = big(g);
-  homeHeroPos(g, cx, cy, r);
-  int foot = H - (b ? 66 : wide ? 44 : 48), gap = 5, rows = wide ? 1 : 2;
-  int top = wide ? cy + r + (b ? 12 : 5) : cy + r + 6 + tiny(g)->line() + 3 + (b ? 10 : 7) + 8, h = (foot - top - gap * rows) / rows;
-  int row = wide ? 0 : count == 4 ? i / 2 : i < 3 ? 0 : 1, cols = wide ? count : count == 4 ? 2 : row ? 2 : 3, col = wide ? i : count == 4 ? i % 2 : row ? i - 3 : i;
-  if (wide && count == 5) {  // each as wide as its word needs
-    static const uint8_t from[] = {0, 56, 112, 163, 226, 0};
-    int side = b ? m : 4, all = W - 2 * side + 4, x = side + all * from[i] / 285, end = i == 4 ? W - side : side + all * from[i + 1] / 285 - 4;
-    return {ActAllow, "", x, top, end - x, h};
-  }
-  int w = (W - 2 * m - gap * (cols - 1)) / cols;
-  return {ActAllow, "", m + col * (w + gap), top + row * (h + gap), w, h};
+  HomePlan p = homePlan(g);
+  int gap = 4, row, col, cols;
+  if (p.wide) { int k = count == 6 ? i : i ? i + 1 : 0; row = k / 2; col = k % 2; cols = count == 5 && !i ? 1 : 2; }  // the first one alone takes a whole row
+  else { row = i / 3; col = i % 3; cols = i < 3 || count == 6 ? 3 : 2; }
+  int rows = p.wide ? 3 : 2, h = (p.foot - (p.wide ? 2 : 4) - p.top - gap * (rows - 1)) / rows, w = (p.w - gap * (cols - 1)) / cols;
+  return {ActAllow, "", p.x + col * (w + gap), p.top + row * (h + gap), w, h};
 }
 int homeTile(Gfx& g, bool joined, int x, int y) {
-  int count = joined ? 5 : 4;
+  int count = joined ? 6 : 5;
   for (int i = 0; i < count; i++) {
     Button b = tileBox(g, count, i);
-    if (x >= b.x - 2 && x < b.x + b.w + 3 && y >= b.y - 4 && y < b.y + b.h + 3) return !joined && i >= 2 ? i + 1 : i;
+    if (x >= b.x - 2 && x < b.x + b.w + 2 && y >= b.y - 2 && y < b.y + b.h + 2) return !joined && i >= 3 ? i + 1 : i;
   }
   return -1;
 }
 
 void home(Gfx& g, const Home& v, bool full) {
+  HomePlan p = homePlan(g);
   int W = g.width(), H = g.height(), m = margin(g);
-  bool wide = W > H, b = big(g);
-  int cx, cy, r;
-  homeHeroPos(g, cx, cy, r);
+  bool wide = p.wide, b = big(g);
   g.startWrite();
-  if (full) { g.fillScreen(kBg); art::hero(g, cx, cy, r, v.look, kBg); }
+  if (full) { g.fillScreen(kBg); art::hero(g, p.cx, p.cy, p.r, v.look, kBg); }
   g.setTextDatum(top_left);
 
-  int x = cx + r + (wide ? m : 5), w = W - x - (wide ? m : 4), y = wide ? (b ? 22 : 12) : 8;
+  int x = p.x, w = p.w, y = p.y;
   uint32_t state = v.wifiOk ? kGreen : kGold;
-  if (!full) g.fillRect(x, 0, W - x, cy + r, kBg);
+  if (!full) { if (wide) g.fillRect(x, 0, W - x, p.top - 1, kBg); else g.fillRect(0, 0, W, p.cy - p.r, kBg); }
   ink(g, title(g), state);
   int is = iconM(g);
-  if (wide) { type::icon(g, v.wifiOk ? Icon::Shield : Icon::Wifi, x + is / 2, y + g.fontHeight() / 2, is, state, kBg); g.drawString(v.wifiOk ? "On guard" : "Watching", x + is + 7, y); }
-  else g.drawString(v.wifiOk ? "On guard" : "Watching", x, y);
-  y += g.fontHeight() + (b ? 8 : 3);
-  ink(g, body(g), kText);
-  fitString(g, v.wifiName, x, y, w);
-  y += g.fontHeight() + 1;
-  ink(g, tiny(g), kDim);
-  wrapped(g, v.status, x, y, w, y + g.fontHeight() * 2);
+  type::icon(g, v.wifiOk ? Icon::Shield : Icon::Wifi, x + is / 2, y + g.fontHeight() / 2, is, state, kBg);
+  g.drawString(v.wifiOk ? "On guard" : "Watching", x + is + 6, y);
+  y += g.fontHeight();
+  if (wide) {
+    ink(g, body(g), kText);
+    fitString(g, v.wifiName, x, y, w);
+    y += g.fontHeight();
+    ink(g, tiny(g), kDim);
+    fitString(g, v.status, x, y, w);
+  } else {
+    char both[84];
+    snprintf(both, sizeof(both), "%s  \xC2\xB7  %s", v.wifiOk ? v.wifiName : v.status, v.wifiOk ? v.status : v.wifiName);  // trouble comes first
+    ink(g, tiny(g), kDim);
+    fitString(g, both, x, y, w);
+  }
 
   // Threat level: a four-step meter.
   static const struct { const char* word; uint32_t colour; } kLevels[] = {{"Low", kGreen}, {"Raised", kGold}, {"High", kCoral}, {"Attack", kCoral}};
-  int lv = int(v.level) & 3, th = b ? 10 : 7;
-  int tx = wide ? x : m, tw = wide ? w : W - 2 * m, ty = wide ? cy + r - (b ? 42 : 33) : cy + r + 6;
+  int lv = int(v.level) & 3, th = b ? 9 : 6, tw = wide ? w : b ? 130 : 96, tx = x + w - tw, ty = p.meter;
   ink(g, tiny(g), kDim);
-  g.drawString("Threat level", tx, ty);
+  g.drawString(wide ? "Threat level" : "Threat", tx, ty);
   g.setTextColor(kLevels[lv].colour, kBg);
   g.setTextDatum(top_right);
   g.drawString(kLevels[lv].word, tx + tw, ty);
   g.setTextDatum(top_left);
-  ty += g.fontHeight() + 3;
+  ty += g.fontHeight() + 1;
   int sw = (tw - 9) / 4;
   for (int i = 0; i < 4; i++) type::box(g, tx + i * (sw + 3), ty, sw, th, th / 2, i <= lv ? kLevels[lv].colour : kRaise, kBg);
 
   // One tile for each thing being counted.
   const struct { const char* name; int n; Icon icon; bool alarm; int most; } all[] = {
+    {"Hackers", v.hackers, Icon::ShieldAlert, true, 999},
     {"Trackers", v.trackers, Icon::Pin, true, 999}, {"Cameras", v.cameras, Icon::Camera, true, 999}, {"On WiFi", v.devices, Icon::Router, false, mc::LanDetector::kMaxHosts},
     {"Bluetooth", v.bluetooth, Icon::Bluetooth, false, mc::BleDetector::kMax}, {"Networks", v.networks, Icon::Wifi, false, mc::WifiDetector::kMaxAps}};
   int count = 0;
   for (auto& t : all) count += t.n >= 0;
-  int foot = H - (b ? 66 : wide ? 44 : 48), i = 0;
+  int foot = p.foot, i = 0;
   for (auto& t : all) {
     if (t.n < 0) continue;
     Button box = tileBox(g, count, i);
     int bw = box.w, bx = box.x, by = box.y, h = box.h;
     bool lit = t.alarm && t.n > 0;
-    card(g, bx, by, bw, h, corner(g), kPanel, kBg, lit ? mix(kPanel, kGold, 60) : 0);
+    card(g, bx, by, bw, h, corner(g), kPanel, kBg, lit ? mix(kPanel, &t == all ? kCoral : kGold, 60) : 0);
     char s[12];
     snprintf(s, sizeof(s), t.n >= t.most ? "%d+" : "%d", t.n);  // the list is full, so there may be more
-    ink(g, label(g), lit ? kGold : kText, kPanel);
-    int nw = g.textWidth(s), total = iconS(g) + 5 + nw, lh = g.fontHeight(), hh = lh + tiny(g)->line();
-    int ox = bx + (bw - total) / 2, oy = by + (h - hh) / 2;
-    type::icon(g, t.icon, ox + iconS(g) / 2, oy + lh / 2, iconS(g), lit ? kGold : kTeal, kPanel);
-    g.drawString(s, ox + iconS(g) + 5, oy);
+    uint32_t hue = !lit ? kTeal : &t == all ? kCoral : kGold;
+    ink(g, label(g), lit ? hue : kText, kPanel);
+    int nw = g.textWidth(s), lh = g.fontHeight(), is = iconS(g);
+    g.setFont(tiny(g));
+    int tw = g.textWidth(t.name), th = g.fontHeight();
+    g.setFont(label(g));
+    int ox = bx + (bw - is - 5 - nw) / 2, snug = b ? 4 : 2, oy = by + (h - lh - th + snug) / 2;
+    type::icon(g, t.icon, ox + is / 2, oy + lh / 2, is, hue, kPanel);
+    g.drawString(s, ox + is + 5, oy);
     ink(g, tiny(g), kDim, kPanel);
-    g.setTextDatum(top_center);
-    g.drawString(t.name, bx + bw / 2, oy + lh);
-    g.setTextDatum(top_left);
+    g.drawString(t.name, bx + (bw - tw) / 2, oy + lh - snug);
     i++;
   }
 
@@ -251,15 +272,14 @@ void home(Gfx& g, const Home& v, bool full) {
   ly += g.fontHeight() + 2;
   ink(g, tiny(g), kDim);
   g.setTextDatum(top_center);
-  g.drawString("Double tap for the menu", W / 2, ly);
+  g.drawString("Double tap here for the menu", W / 2, ly);
   g.setTextDatum(top_left);
   g.endWrite();
 }
 
 void homeHero(Gfx& g, const art::Look& l, bool eyesOnly) {
-  int cx, cy, r;
-  homeHeroPos(g, cx, cy, r);
-  art::hero(g, cx, cy, r, l, kBg, eyesOnly);
+  HomePlan p = homePlan(g);
+  art::hero(g, p.cx, p.cy, p.r, l, kBg, eyesOnly);
 }
 
 void splash(Gfx& g, const art::Look& l, int version) {
@@ -647,7 +667,7 @@ static Button actionBox(Gfx& g) { int w = big(g) ? 110 : 78, h = headHeight(g) -
 
 void list(Gfx& g, const char* head, const MenuRow* rows, int count, const char* empty, const char* right, int page, int pages, const char* action) {
   int W = g.width(), H = g.height(), m = margin(g);
-  static const struct { const char* s; Icon i; } heads[] = {{"Nearby", Icon::Pin}, {"Bluetooth", Icon::Bluetooth}, {"Other Bluetooth", Icon::Bluetooth}, {"Look-alikes", Icon::Bluetooth}, {"On your WiFi", Icon::Router}, {"WiFi networks", Icon::Wifi}, {"Cameras", Icon::Camera}, {"Learn", Icon::Learn}, {"Badges", Icon::Trophy}, {"Log", Icon::Log}, {"Saved devices", Icon::Saved}, {"All clear", Icon::Shield}, {"Worth a look", Icon::ShieldAlert}};
+  static const struct { const char* s; Icon i; } heads[] = {{"Nearby", Icon::Pin}, {"Bluetooth", Icon::Bluetooth}, {"Other Bluetooth", Icon::Bluetooth}, {"Look-alikes", Icon::Bluetooth}, {"On your WiFi", Icon::Router}, {"WiFi networks", Icon::Wifi}, {"Cameras", Icon::Camera}, {"Learn", Icon::Learn}, {"Badges", Icon::Trophy}, {"Log", Icon::Log}, {"Saved devices", Icon::Saved}, {"All clear", Icon::Shield}, {"Worth a look", Icon::ShieldAlert}, {"Hackers", Icon::ShieldAlert}, {"Flipper Zeros", Icon::Chip}, {"Skimmer parts", Icon::CreditCard}, {"Suspicious gadgets", Icon::Wrench}};
   Icon hi = Icon::Pin;
   for (auto& k : heads) if (!strcmp(k.s, head)) hi = k.i;
   g.startWrite();
@@ -828,9 +848,8 @@ int pickHit(Gfx& g, int count, bool back, int x, int y) {
 // ---- playing ----
 
 bool homeHeroHit(Gfx& g, int x, int y) {
-  int cx, cy, r;
-  homeHeroPos(g, cx, cy, r);
-  return x >= cx - r && x < cx + r && y >= cy - r && y < cy + r;
+  HomePlan p = homePlan(g);
+  return x >= p.cx - p.r && x < p.cx + p.r && y >= p.cy - p.r && y < p.cy + p.r;
 }
 
 struct RoomPlan { int cx, cy, r, sx, sy, sw, sh; Button b[3]; };

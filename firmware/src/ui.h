@@ -31,14 +31,14 @@ struct Home {
   int devices;          // -1 in no-WiFi mode
   int bluetooth;
   int networks;
-  int trackers, cameras;
+  int trackers, cameras, hackers;
   art::Look look;
   const char* remark;   // what the hero says, or empty to show the last alert
   const char* last;     // last alert, or empty
 };
 // full draws everything. Without it the numbers are refreshed in place, which doesn't flicker.
 void home(Gfx& g, const Home& v, bool full);
-// The counter at a point: 0 trackers, 1 cameras, 2 devices on your WiFi, 3 Bluetooth, 4 networks, or -1. joined: not in no-WiFi mode.
+// The counter at a point: 0 hackers, 1 trackers, 2 cameras, 3 devices on your WiFi, 4 Bluetooth, 5 networks, or -1. joined: not in no-WiFi mode.
 int homeTile(Gfx& g, bool joined, int x, int y);
 void splash(Gfx& g, const art::Look& l, int version);
 void homeHero(Gfx& g, const art::Look& l, bool eyesOnly);  // just the hero, to blink or move

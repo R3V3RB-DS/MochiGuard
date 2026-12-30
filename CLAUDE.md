@@ -41,6 +41,7 @@ update mark (`kFirmwareStamp`) and the old card log keep the old name, so that s
 - One attack gives one alert: the same kind of attack from many addresses is put together (`AlertCenter`), and an open red alert is never pushed out by a lesser one.
 - No human tracker for now. The ESP32 alone can only sense that something moved between it and the router, not who, where or how many. A radar sensor such as the HLK-LD2450 could.
 - The flood alert must stay quick and must not count real gadgets that stay: see `ble_detect`. It was tried with a real test flood and caught it within seconds.
+- The home screen gives the hero all the room that is left: small counters, and a strip at the bottom with nothing to press, for the double tap.
 - Growth must not be farmable. Heroes must never hide or delay an alert. Something once unlocked never locks again, whoever is on guard.
 - The look is a sleek dark theme: dark indigo cards with thin edges, a blue to violet line under headings, one gold button for the main action, teal icons, Fredoka for headings and Nunito for text. The portal matches the board.
 - iPhones, iPads and Macs send the same Find My message as AirTags. Bits 4 and 5 of its status byte tell them apart. Never count them as trackers, but do name them. SquachWatch 1.56.0 counted them, which made it look better at finding AirTags.
@@ -50,12 +51,14 @@ update mark (`kFirmwareStamp`) and the old card log keep the old name, so that s
 - Bluetooth keyboards: red when unknown, close and open to strangers (discoverable), or when made by Flipper at any distance. One calling its own computer is ignored. Told at the first message,
   because a paired attacker is quick. What it types can't be seen.
 - Pairing mode is amber, because workplaces are full of it. Classic devices found by an inquiry are in pairing mode or always open. Those open in the first 150 seconds, televisions and
-  printers are left out. The person asked for phones to be included.
-- Fake hotspots (`WifiDetector::judge`): a second router with the same name, or an office with many access points, must never set it off. Test both when changing it. Hobby chip means an Espressif address.
+  printers are left out. Phones are included.
+- The Hackers counter (`around::hackers`) takes gadgets near now that aren't allowed, and attackers of the last half hour (`AlertCenter::attackers`). Never count one twice, or an allowed device.
+- Name a tool only when something on the air proves it. A Raspberry Pi is called that, never RaspyJack.
+- Fake hotspots (`WifiDetector::judge`): a second router with the same name, or an office with many access points, must never set it off. Test both when changing it. Hobby chip means an Espressif or Raspberry Pi address.
 
 ## Status
 
-- Version 16 is the newest and not yet tried on a board. The person expects the first public release at about version 20, once detection is complete. Setup, the portal, no-WiFi mode, lists, log, fox hunt, full sweep, radar, grown-ups mode, heroes, the
+- Version 17 is the newest and not yet tried on a board. Version 16 caught a real Flipper Zero posing as a Bluetooth keyboard. Setup, the portal, no-WiFi mode, lists, log, fox hunt, full sweep, radar, grown-ups mode, heroes, the
   mini game and updating from an Android phone through the portal (mobile data off, `http://4.3.2.1` in a normal browser) were confirmed on real boards with earlier versions.
 - About 50 KB of the 1.92 MB program slot is free. Working memory in the emulator, without Bluetooth: 85 KB free, 66 KB at the lowest. The portal's Settings page shows it for a real board.
   A memory card adds room for pictures and logs, not for program code.

@@ -565,17 +565,17 @@ static void drawHome(bool full) {
   if (roaming) {
     int turn = int(now / 10000 % 3);
     if (btOff && turn == 0) snprintf(status, sizeof(status), "Bluetooth watch is off");
-    else if (watching && !app.settings.learned && turn == 1) snprintf(status, sizeof(status), "Learning its access points");
-    else if (turn == 2) snprintf(status, sizeof(status), "Off: port scans, new devices");
-    else snprintf(status, sizeof(status), "Listening on all channels");
+    else if (watching && !app.settings.learned && turn == 1) snprintf(status, sizeof(status), "Learning this network");
+    else if (turn == 2) snprintf(status, sizeof(status), "Port scan watch is off");
+    else snprintf(status, sizeof(status), "On every channel");
   }
   else if (on && btOff && now / 10000 % 2) snprintf(status, sizeof(status), "Bluetooth watch is off");
   else if (on && !app.settings.learned) snprintf(status, sizeof(status), "Learning your network");
   else if (on) snprintf(status, sizeof(status), "On channel %u", radio::channel());
-  else if (radio::everFailed()) snprintf(status, sizeof(status), "Can't join. Check the WiFi password");
+  else if (radio::everFailed()) snprintf(status, sizeof(status), "Wrong WiFi password?");
   else snprintf(status, sizeof(status), "Joining your WiFi...");
   ui::home(app.screen.gfx(), {app.settings.ssid[0] ? app.settings.ssid : "No-WiFi mode", status, on || roaming, app.alerts.level(), roaming ? -1 : devices,
-                              bluetooth, networks, near[around::Trackers], near[around::Cameras], moodLook(),
+                              bluetooth, networks, near[around::Trackers], near[around::Cameras], around::hackers(), moodLook(),
                               now / 10000 % 3 == 2 ? "" : now / 10000 % 3 == 0 && waiting() ? waiting() : app.team.remark(mood(), now / 30000, now), app.alerts.count() ? threatInfo(app.alerts.at(0).ev.threat).title : ""}, full);
 }
 
@@ -788,13 +788,14 @@ static void fillRows(ui::MenuRow* rows, int fit) {
       it.mac.str(mac);
       p.mac = p.ev.mac = it.mac; p.ev.source = it.source; p.ev.rssi = it.rssi; p.ev.channel = it.channel; p.hunt = true;
       p.ev.threat = threatOf(it.group, it.topic);
+      if (it.attack != Threat::Count) { p.ev.threat = it.attack; JournalEntry e; e.mac = it.mac; e.threat = it.attack; p.hunt = e.huntable(); }
       snprintf(p.name, sizeof(p.name), "%s", it.name);
       snprintf(p.ev.name, sizeof(p.ev.name), "%.20s", it.name);
       p.topic = it.topic;
       ListKind k = app.lists.find(it.mac);
       snprintf(r.left, sizeof(r.left), "%s", it.name);
       snprintf(r.right, sizeof(r.right), "%s", k == ListKind::Allow ? "Safe" : k == ListKind::Save ? "Saved" : k == ListKind::Block ? "Blocked" : "");
-      r.icon = kGroupIcon[it.group];
+      r.icon = it.attack != Threat::Count ? type::Icon::ShieldAlert : kGroupIcon[it.group];
       r.tone = k == ListKind::Allow ? ui::Tone::Good : k == ListKind::Block ? ui::Tone::Bad : ui::Tone::Plain;
       const char* sep = it.what[0] || it.points > 1 ? ", " : "";
       char points[24], heard[24];
@@ -804,14 +805,21 @@ static void fillRows(ui::MenuRow* rows, int fit) {
       else snprintf(heard, sizeof(heard), "heard %u min ago", unsigned(it.ago / 60000));
       char ip[16];
       ipStr(it.ip, ip);
-      if (it.source == Source::Lan && it.ago > 600000) snprintf(r.under, sizeof(r.under), "%s, quiet for %u min", ip, unsigned(it.ago / 60000));
+      if (it.attack != Threat::Count) {
+        if (it.ago < 60000) snprintf(r.under, sizeof(r.under), "Attack, just now"); else snprintf(r.under, sizeof(r.under), "Attack, %u min ago", unsigned(it.ago / 60000));
+        r.tone = ui::Tone::Bad;
+      }
+      else if (it.source == Source::Lan && it.ago > 600000) snprintf(r.under, sizeof(r.under), "%s, quiet for %u min", ip, unsigned(it.ago / 60000));
       else if (it.source == Source::Lan) snprintf(r.under, sizeof(r.under), "%s%s%s", ip, sep, it.what);
       else if (it.source == Source::Wifi) snprintf(r.under, sizeof(r.under), "%s, channel %u%s%s", signalWord(it), it.channel, sep, it.points > 1 ? points : it.what);
       else if (it.alike > 1) { p.kin = it.kin; snprintf(r.under, sizeof(r.under), "%s, tap to see all", signalWord(it)); snprintf(r.right, sizeof(r.right), "%u", it.alike); }
+      else if (it.topic == Topic::Keyboard) snprintf(r.under, sizeof(r.under), "%s, acts as a keyboard", signalWord(it));
       else if (it.pairing) snprintf(r.under, sizeof(r.under), "%s, in pairing mode", signalWord(it));
       else if (it.ownerNear) snprintf(r.under, sizeof(r.under), "%s, with its owner", signalWord(it));
       else snprintf(r.under, sizeof(r.under), "%s, %s%s%s", signalWord(it), heard, sep, it.what);
-      snprintf(p.note, sizeof(p.note), "%s. %s", mac, r.under);
+      if (it.attack != Threat::Count && !p.hunt) snprintf(p.note, sizeof(p.note), "%.40s. The sender hides, so it can't be followed.", r.under);
+      else snprintf(p.note, sizeof(p.note), "%s. %s", mac, r.under);
+      if (it.attack != Threat::Count && !p.hunt) p.mac = p.ev.mac = Mac();  // nobody to allow either
     } else if (page == Page::Devices) {
       const ListEntry& e = app.lists.at(i);
       const LogEntry* l = app.log.find(e.mac);
@@ -1049,7 +1057,7 @@ static void drawMenu(bool force) {
   if (!force && h == drawnHash) return;
   drawnHash = h;
   const char* head = page == Page::Devices ? "Saved devices" : page == Page::Around ? "Nearby" : page == Page::Results ? (sweep::result().clean() ? "All clear" : "Worth a look") : page == Page::Guide ? "Learn" : page == Page::Badges ? "Badges" : page == Page::Group ? kin ? "Look-alikes" : around::title(group) : "Log";
-  const char* empty = page == Page::Devices ? "None yet. Press Allow on an alert to add one." : page == Page::Group && group == around::OnWifi ? PRODUCT_NAME " is not on a WiFi now, or is still looking." : page == Page::Group ? "None near right now. Still listening." : "Nothing has happened yet.";
+  const char* empty = page == Page::Devices ? "None yet. Press Allow on an alert to add one." : page == Page::Group && group == around::OnWifi ? PRODUCT_NAME " is not on a WiFi now, or is still looking." : page == Page::Group && group == around::Hackers ? "No hacking gadgets near, and no attacks in the last half hour." : page == Page::Group ? "None near right now. Still listening." : "Nothing has happened yet.";
   int fit = std::max(1, ui::listRows(g));
   ui::list(g, head, rows, rowCount, empty, more ? "More" : pageStart ? "Top" : nullptr, pageStart / fit + 1, (pageTotal() + fit - 1) / fit, page == Page::Log ? "Clear" : nullptr);
 }
@@ -1610,7 +1618,7 @@ void loop() {
   if (firstTapAt && (view != View::Home || now - firstTapAt > kDoubleTapMs)) {
     bool open = view == View::Home;
     firstTapAt = 0;
-    static const around::Group kTiles[] = {around::Trackers, around::Cameras, around::OnWifi, around::AllBluetooth, around::Networks};
+    static const around::Group kTiles[] = {around::Hackers, around::Trackers, around::Cameras, around::OnWifi, around::AllBluetooth, around::Networks};
     if (open && tapTile < 0 && tapHero) openRoom();
     if (open && tapTile >= 0) { groupBack = Page::Main; kin = 0; group = kTiles[tapTile]; openMenu(Page::Group); }
   }

@@ -787,7 +787,7 @@ static void test_hci() {
 }
 
 static void test_firmware_file() {
-  CHECK(firmwareVersion() == 16);
+  CHECK(firmwareVersion() == 17);
   Bytes app(5000, 0x4D);  // full of the stamp's first letter
   app[0] = 0xE9; app[12] = app[13] = 0;
   std::string stamp = "MoonCake-firmware:27;";
@@ -1146,7 +1146,30 @@ static void test_name_floods() {
     CHECK(c.count(Threat::BleSpam) >= 1); }
 }
 
+static void test_attackers() {
+  DeviceLists l; LogBook log; Journal j; AlertCenter a(l, log, j);
+  const Alert* who[12];
+  auto n = [&] { return a.attackers(who, 12); };
+  auto rep = [&](Threat t, const Mac& m) { Event e; e.threat = t; e.mac = m; a.report(e); };
+  a.tick(1000); CHECK(n() == 0);
+  rep(Threat::Flipper, mac(1)); rep(Threat::PairingMode, mac(2)); CHECK(n() == 0);               // only around, not attacking
+  rep(Threat::Deauth, mac(3)); rep(Threat::DeauthNearby, mac(4)); rep(Threat::DeauthNearby, mac(5)); CHECK(n() == 1);  // one sender, many targets
+  rep(Threat::PortScan, mac(6)); rep(Threat::NetSweep, mac(6)); CHECK(n() == 2);                 // one device, two attacks
+  rep(Threat::PortScan, mac(7)); CHECK(n() == 3);
+  rep(Threat::EvilTwin, mac(8)); CHECK(n() == 4);                                                 // and the theft alert it adds isn't another one
+  l.set(mac(7), ListKind::Allow, "mine"); CHECK(n() == 3);
+  for (int t = 0; t < int(Threat::Count); t++) a.closeAllOf(Threat(t));
+  a.tick(1000 + 1700000); CHECK(n() == 3);
+  a.tick(1000 + 1900000); CHECK(n() == 0);
+  Mac f = hw(0x80E126, 5), k = f; k.b[3]++; k.b[5] ^= 2; Mac o = k; o.b[4]++;
+  CHECK(sameFlipper(f, k) && sameFlipper(k, f) && !sameFlipper(f, o) && !sameFlipper(mac(1), mac(1)));
+  // A Raspberry Pi has no name of its own on the air, but its maker shows.
+  Capture c; BleDetector d(c); d.onClassic(hw(0xB827EB, 1), "Keys", -50, 1000, 0x002540);
+  CHECK(c.count(Threat::FakeKeyboard) == 1 && strstr(c.ev[0].detail, "Raspberry Pi posing"));
+}
+
 int main() {
+  test_attackers();
   test_wifi_tools(); test_fake_hotspots(); test_forged_moves(); test_keyboards(); test_pairing_mode(); test_name_floods();
   test_parse_security(); test_parse_survives_garbage(); test_deauth(); test_evil_twin(); test_mesh_learned();
   test_clone_and_channel_move(); test_karma_flood_auth_pwn(); test_port_scan(); test_sweep_spoof_dhcp_new();

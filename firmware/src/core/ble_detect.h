@@ -27,6 +27,8 @@ struct BleInfo {
   bool popUp = false;  // the kind of message that makes phones show a pairing window
 };
 BleInfo parseAdv(const uint8_t* adv, size_t len);
+// Whether two addresses belong to one Flipper Zero. As a keyboard it uses an address close to its usual one.
+bool sameFlipper(const Mac& a, const Mac& b);
 bool skimmerName(const char* name);
 
 struct BleRecord;

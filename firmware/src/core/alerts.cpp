@@ -139,6 +139,26 @@ AlertCenter::Level AlertCenter::level() const {
   return worst;
 }
 
+int AlertCenter::attackers(const Alert** out, int cap) const {
+  auto forged = [](Threat t) { return t == Threat::Deauth || t == Threat::DeauthNearby || t == Threat::ClonedAp || t == Threat::AuthFlood || t == Threat::BeaconFlood || t == Threat::BleSpam || t == Threat::DhcpStarve; };
+  int n = 0;
+  for (int i = 0; i < n_ && n < cap; i++) {
+    const Alert& a = at(i);
+    Threat t = a.ev.threat;
+    if (onlyPresence(t) || t == Threat::WifiTheft) continue;  // the second one repeats two others
+    if (!a.open && (now_ - a.at > 1800000 || (cleared_ && int32_t(a.at - clearAt_) <= 0))) continue;
+    if (!forged(t)) if (const ListEntry* l = lists_.match(a.ev.mac, nullptr)) if (l->kind == ListKind::Allow) continue;
+    if (t == Threat::DeauthNearby) t = Threat::Deauth;
+    bool known = false;
+    for (int k = 0; k < n; k++) {
+      Threat o = out[k]->ev.threat == Threat::DeauthNearby ? Threat::Deauth : out[k]->ev.threat;
+      known |= o == t ? forged(t) || out[k]->ev.mac == a.ev.mac : !forged(t) && !forged(o) && out[k]->ev.mac == a.ev.mac;
+    }
+    if (!known) out[n++] = &a;
+  }
+  return n;
+}
+
 void AlertCenter::sighting(const Mac& m, Source src, int8_t rssi, uint8_t channel) {
   const ListEntry* l = lists_.match(m, nullptr);
   if (!l || l->kind == ListKind::Allow) return;

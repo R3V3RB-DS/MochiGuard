@@ -17,6 +17,7 @@ static constexpr uint32_t kFreshMs = 300000;  // what can still be hunted
 const char* title(Group g) {
   static const char* const names[] = {"Trackers", "Cameras", "Flipper Zeros", "Skimmer parts", "Suspicious gadgets", "Other Bluetooth", "WiFi networks", "On your WiFi"};
   if (g == AllBluetooth) return "Bluetooth";
+  if (g == Hackers) return "Hackers";
   return g < GroupCount ? names[g] : "";
 }
 
@@ -48,6 +49,11 @@ static void walk(void (*fn)(const Item&, void*), void* ctx, Walk how) {
   for (int i = 0; i < BleDetector::kMax; i++) {
     if (all ? !r[i].used || now - r[i].lastSeen > kFreshMs : !r[i].near(now)) continue;
     if (how == Walk::Near && repeated(i)) continue;
+    if (how == Walk::Near && (r[i].typed || r[i].kind == BleKind::Flipper)) {  // it was just heard under its other address
+      bool other = false;
+      for (int k = 0; k < BleDetector::kMax && !other; k++) other = k != i && (r[k].typed || r[k].kind == BleKind::Flipper) && r[k].near(now) && int32_t(r[k].lastSeen - r[i].lastSeen) > 0 && sameFlipper(r[k].mac, r[i].mac);
+      if (other) continue;
+    }
     Item it;
     it.mac = r[i].mac; it.source = r[i].source; it.rssi = r[i].strength.value(); it.far = r[i].strength.far();
     it.minutes = r[i].minutes();
@@ -112,6 +118,33 @@ static void walk(void (*fn)(const Item&, void*), void* ctx, Walk how) {
 
 void each(void (*fn)(const Item&, void*), void* ctx, bool repeats) { walk(fn, ctx, repeats ? Walk::Repeats : Walk::Near); }
 
+static bool hacking(const Item& i) {
+  if (i.group != Flippers && i.group != Skimmers && i.group != Tools) return false;
+  const ListEntry* l = app.lists.match(i.mac, i.group == Flippers ? i.name : nullptr);
+  return !l || l->kind != ListKind::Allow;
+}
+static void eachHacker(void (*fn)(const Item&, void*), void* ctx) {
+  static Mac there[24];
+  static int n;
+  n = 0;
+  struct Pass { void (*fn)(const Item&, void*); void* ctx; } p = {fn, ctx};
+  each([](const Item& i, void* c) { if (!hacking(i)) return; if (n < 24) there[n++] = i.mac; Pass& q = *static_cast<Pass*>(c); q.fn(i, q.ctx); }, &p);
+  const Alert* who[12];
+  int m = app.alerts.attackers(who, 12);
+  for (int i = 0; i < m; i++) {
+    const Event& e = who[i]->ev;
+    bool known = false;
+    for (int k = 0; k < n; k++) known |= there[k] == e.mac;
+    if (known) continue;
+    Item it;
+    it.mac = e.mac; it.source = e.source; it.rssi = e.rssi; it.channel = e.channel; it.group = Hackers; it.topic = topicOf(e.threat); it.attack = e.threat;
+    it.ago = millis() - who[i]->at;
+    snprintf(it.name, sizeof(it.name), "%.32s", threatInfo(e.threat).title);
+    fn(it, ctx);
+  }
+}
+int hackers() { int n = 0; eachHacker([](const Item&, void* c) { ++*static_cast<int*>(c); }, &n); return n; }
+
 // Something notable matters however far away it is.
 static bool counts(const Item& i) { return !i.far || (i.group != OtherBluetooth && i.group != Networks); }
 
@@ -164,8 +197,9 @@ int unusual(int out[OtherBluetooth]) {
 }
 
 // Close by comes first, then devices that say what they are, then the strongest. Addresses break ties, so the order is always the same.
-struct Key { Mac mac; bool far, named; int8_t rssi; uint8_t alike; uint32_t ip, kin; };
+struct Key { Mac mac; Threat attack; bool far, named; int8_t rssi; uint8_t alike; uint32_t ip, kin; };
 static bool before(const Key& a, const Key& b) {
+  if (a.attack != b.attack) return a.attack < b.attack;  // attacks before devices
   if (a.ip != b.ip) return a.ip < b.ip;
   if (a.far != b.far) return b.far;
   if (a.named != b.named) return a.named;
@@ -173,14 +207,15 @@ static bool before(const Key& a, const Key& b) {
 }
 static constexpr int kMost = std::max(BleDetector::kMax, std::max(WifiDetector::kMaxAps, LanDetector::kMaxHosts) * 2);
 static Key keys[kMost];
-static bool fits(Group g, const Item& i) { return g == AllBluetooth ? i.source == Source::Ble || i.source == Source::Classic : i.group == g; }
+static bool fits(Group g, const Item& i) { return g == AllBluetooth ? i.source == Source::Ble || i.source == Source::Classic : g == Hackers || i.group == g; }
+static void through(Group g, void (*fn)(const Item&, void*), void* ctx) { if (g == Hackers) eachHacker(fn, ctx); else each(fn, ctx); }
 
 int rows(Group g, uint32_t kin) {
   struct Work { Group g; uint32_t kin; int n; } w = {g, kin, 0};
-  each([](const Item& i, void* c) {
+  through(g, [](const Item& i, void* c) {
     Work& q = *static_cast<Work*>(c);
     if (!fits(q.g, i) || (q.kin && i.kin != q.kin)) return;
-    Key k = {i.mac, i.far, i.named, i.rssi ? i.rssi : int8_t(-100), 1, i.source == Source::Lan ? i.ip : 0, i.kin};
+    Key k = {i.mac, i.attack, i.far, i.named, i.rssi ? i.rssi : int8_t(-100), 1, i.source == Source::Lan ? i.ip : 0, i.kin};
     if (!q.kin && i.kin) for (int o = 0; o < q.n; o++) if (keys[o].kin == i.kin) {
       k.alike = uint8_t(keys[o].alike + 1);
       if (before(k, keys[o])) keys[o] = k; else keys[o].alike = k.alike;
@@ -196,10 +231,10 @@ int page(Group g, int start, Item* out, int want, uint32_t kin) {
   if (start >= n) return 0;
   struct Work { Group g; int start, end; Item* out; } w = {g, start, std::min(n, start + want), out};
   std::partial_sort(keys, keys + w.end, keys + n, before);
-  each([](const Item& i, void* c) {
+  through(g, [](const Item& i, void* c) {
     Work& q = *static_cast<Work*>(c);
     if (!fits(q.g, i)) return;
-    for (int k = q.start; k < q.end; k++) if (keys[k].mac == i.mac && (keys[k].ip != 0) == (i.source == Source::Lan && i.ip)) { q.out[k - q.start] = i; q.out[k - q.start].alike = keys[k].alike; }
+    for (int k = q.start; k < q.end; k++) if (keys[k].mac == i.mac && keys[k].attack == i.attack && (keys[k].ip != 0) == (i.source == Source::Lan && i.ip)) { q.out[k - q.start] = i; q.out[k - q.start].alike = keys[k].alike; }
   }, &w);
   return w.end - start;
 }

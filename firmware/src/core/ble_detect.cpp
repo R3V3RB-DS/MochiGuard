@@ -257,6 +257,11 @@ void BleDetector::recognise(BleRecord& fresh, uint32_t now) {
 // The first bytes of a Flipper Zero's address. They stay the same when it poses as a keyboard.
 static bool flipperMade(const Mac& m) { return m.oui() == 0x80E126 || m.oui() == 0x0CFA22; }
 
+bool sameFlipper(const Mac& a, const Mac& b) {
+  int d = int8_t(uint8_t(a.b[3] - b.b[3]));
+  return flipperMade(a) && a.oui() == b.oui() && a.b[4] == b.b[4] && d >= -1 && d <= 1;
+}
+
 // Two things that are normal most of the time, but are also how an attack over Bluetooth begins.
 void BleDetector::suspect(BleRecord& r, bool keyboard, uint32_t now) {
   char d[72], what[40];
@@ -264,8 +269,11 @@ void BleDetector::suspect(BleRecord& r, bool keyboard, uint32_t now) {
   // A keyboard that already belongs to someone calls only for its own computer. One that lets strangers in is the risk.
   if (!r.typed && r.open && (keyboard || (r.inputs && (flipper || (r.hits >= 3 && r.clues.what <= Gadget::Accessory)))) && (flipper || !r.strength.far())) {
     r.typed = true;
-    if (r.name[0]) snprintf(d, sizeof(d), "%s \"%s\"", flipper ? "Flipper posing as keyboard" : "Calls itself", r.name);
-    else snprintf(d, sizeof(d), "%s", flipper ? "Flipper Zero posing as a keyboard" : "It gives no name");
+    // A Raspberry Pi is what several attack tools run on. They don't say which tool it is.
+    const char* brand = r.privateAddress ? nullptr : brandOf(r.mac);
+    const char* who = flipper ? "Flipper posing as keyboard" : !brand ? nullptr : !strcmp(brand, "Raspberry Pi") ? "Raspberry Pi posing as keyboard" : !strncmp(brand, "ESP32", 5) ? "Hobby chip posing as keyboard" : nullptr;
+    if (r.name[0]) snprintf(d, sizeof(d), "%s \"%s\"", who ? who : "Calls itself", r.name);
+    else snprintf(d, sizeof(d), "%s", who ? who : "It gives no name");
     emit(Threat::FakeKeyboard, r, d);
   }
   if (r.typed || r.pairTold || r.notable() || !r.pairing(now) || r.strength.far()) return;

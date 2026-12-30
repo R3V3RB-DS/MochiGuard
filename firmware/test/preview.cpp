@@ -37,9 +37,9 @@ int main(int argc, char** argv) {
     s.setColorDepth(16);
     if (!s.createSprite(z[0], z[1])) return 1;
     std::string p = out + "/" + std::to_string(z[0]) + "x" + std::to_string(z[1]) + "-";
-    ui::home(s, {"HomeNetwork", "On channel 6", true, AlertCenter::Level::Calm, 12, 11, 6, 2, 1, look(3, 1, 0, 0), "Skimmer? Not on my watch.", "New device on your WiFi"}, true);
+    ui::home(s, {"HomeNetwork", "On channel 6", true, AlertCenter::Level::Calm, 24, 48, 26, 2, 1, 0, look(3, 1, 0, 0), "Skimmer? Not on my watch.", "New device on your WiFi"}, true);
     save(s, p + "home.png");
-    ui::home(s, {"No-WiFi mode", "Listening on all channels", true, AlertCenter::Level::Raised, -1, 11, 6, 0, 1, look(1, 0, 0, 1), "", "Possible camera"}, true);
+    ui::home(s, {"No-WiFi mode", "On every channel", true, AlertCenter::Level::Raised, -1, 11, 6, 0, 1, 2, look(1, 0, 0, 1), "", "Possible camera"}, true);
     save(s, p + "nowifi.png");
     ui::splash(s, look(3, 1, 0, 1), firmwareVersion()); save(s, p + "splash.png");
     { static const char* const go[] = {"Launch portal", "Close"}; ui::menu(s, "Open the portal?", "Use it on your phone to change anything.", go, 2); save(s, p + "launch.png"); }
@@ -68,6 +68,8 @@ int main(int argc, char** argv) {
         const char* n3[] = {"Your router (TP-Link)", "Kitchen-iPad", "Sonos device", "Phone or laptop, private", "Hikvision camera", "Pixel-8", "LG device", "HP device"}; const char* u3[] = {"192.168.1.1", "192.168.1.12", "192.168.1.15", "192.168.1.20", "192.168.1.33", "192.168.1.40, quiet for 12 min", "192.168.1.41", "192.168.1.52"};
         for (int i = 0; i < 8; i++) { snprintf(q[i].left, 40, "%s", n3[i]); snprintf(q[i].under, 48, "%s", u3[i]); q[i].right[0] = 0; q[i].tone = ui::Tone::Plain; q[i].icon = type::Icon::Router; }
         ui::list(s, "On your WiFi", q, ui::listRows(s), "", "More", 1, 4); save(s, p + "onwifi.png"); }
+      { ui::MenuRow q[4]; const char* n4[] = {"WiFi attack nearby", "Payload", "Flipper Bobbin", "Porkchop"}; const char* u4[] = {"Attack, 3 min ago", "Very close, acts as a keyboard", "Close, here 12 min, Flipper Zero", "Close, channel 6"}; const type::Icon i4[] = {type::Icon::ShieldAlert, type::Icon::Wrench, type::Icon::Chip, type::Icon::Wrench};
+        for (int i = 0; i < 4; i++) { snprintf(q[i].left, 40, "%s", n4[i]); snprintf(q[i].under, 48, "%s", u4[i]); q[i].right[0] = 0; q[i].icon = i4[i]; if (!i) q[i].tone = ui::Tone::Bad; } ui::list(s, "Hackers", q, 4, "", nullptr, 1, 1); save(s, p + "hackers.png"); }
 static const char* const st[] = {"Baby Taro", "Toddler Boba", "Fox Scout", "Sky Squire", "Moon Ninja", "Solar Mage", "Eternal Storm Knight", "Eclipse, level 3"};
       const art::Look ls[] = {look(0, 1, 0, 0), look(1, 3, 0, 1), look(2, 2, 0, 4), look(3, 1, 0, 0), look(4, 2, 0, 1), look(5, 3, 1, 0), look(6, 1, 2, 0), look(6, 4, 0, 1)};
       const int sk[][3] = {{3, 1, 1}, {1, 3, 1}, {2, 2, 4}, {4, 3, 3}, {3, 3, 5}, {4, 5, 4}, {5, 5, 5}, {5, 5, 5}}, best[] = {0, 1, 2, 0, 2, 1, 0, -1};
