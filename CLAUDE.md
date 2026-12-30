@@ -58,7 +58,7 @@ update mark (`kFirmwareStamp`) and the old card log keep the old name, so that s
 
 ## Status
 
-- Version 17 is the newest and not yet tried on a board. Version 16 caught a real Flipper Zero posing as a Bluetooth keyboard. Setup, the portal, no-WiFi mode, lists, log, fox hunt, full sweep, radar, grown-ups mode, heroes, the
+- Version 17 is the finished version without a memory card. Version 16 caught a real Flipper Zero posing as a Bluetooth keyboard. Setup, the portal, no-WiFi mode, lists, log, fox hunt, full sweep, radar, grown-ups mode, heroes, the
   mini game and updating from an Android phone through the portal (mobile data off, `http://4.3.2.1` in a normal browser) were confirmed on real boards with earlier versions.
 - About 50 KB of the 1.92 MB program slot is free. Working memory in the emulator, without Bluetooth: 85 KB free, 66 KB at the lowest. The portal's Settings page shows it for a real board.
   A memory card adds room for pictures and logs, not for program code.
