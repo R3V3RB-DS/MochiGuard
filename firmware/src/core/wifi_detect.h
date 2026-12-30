@@ -51,6 +51,8 @@ struct ApRecord {
   uint8_t hashes = 0;
   uint8_t twinHits = 0;
   bool used = false;
+  bool hidden = false;         // cleared by the person, until it is heard again
+  bool near(uint32_t now) const { return used && !hidden && now - lastSeen < 120000; }  // for the counters and lists
 };
 
 class WifiDetector {
@@ -78,6 +80,7 @@ class WifiDetector {
   bool trustedChanged() { bool c = trustedChanged_; trustedChanged_ = false; return c; }
   const ApRecord* aps() const { return aps_; }
   const ApRecord* findAp(const Mac& m) const;
+  void hideAll() { for (ApRecord& a : aps_) a.hidden = true; }
   const char* homeSsid() const { return homeSsid_; }
   uint32_t deauthsSeen() const { return deauthTotal_; }
 

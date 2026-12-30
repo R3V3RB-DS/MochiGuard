@@ -41,9 +41,11 @@ class Team {
   static const char* heroName(Hero h);
   static const char* skillName(Skill s);
   static Skill bestAt(Hero h);
-  // Starters join one at a time: the first is picked, and each one who reaches stage 4 makes room for another.
+  // Starters join one at a time: the first is picked, and each one who reaches kJoinAt points makes room for another.
+  static constexpr uint32_t kJoinAt = 50;
   bool joined(Hero h) const { return h > Hero::None && h < Hero::Count && (t_.joined >> unsigned(h) & 1); }
   bool roomToJoin() const;
+  bool heroesLeft() const { return !joined(Hero::Knight) || !joined(Hero::Mochi) || !joined(Hero::Boba); }
   // Puts a hero on guard, joining the team first if there is room. Everyone keeps their own points. all: a grown-up opened everything.
   bool pick(Hero h, bool all = false);
   bool readyToFuse() const { return !joined(Hero::Eclipse) && fullyGrown() == kStarters; }

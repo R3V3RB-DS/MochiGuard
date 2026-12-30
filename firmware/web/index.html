@@ -351,7 +351,7 @@ async function heroPage() {
     c.choice === 4 && el('div', {class: 'card amber'}, el('strong', {}, call), el('p', {}, 'Taro, Mochi and Boba can fuse into Eclipse, the moon god.'), el('div', {class: 'acts'}, btn('Fuse them', () => send({what: 'fuse'}), 'main'))),
     c.hero > 0 && c.stage >= 5 && [el('h2', {}, c.power ? 'Super power' : 'Pick a super power!'), el('div', {class: 'team'}, c.powers.map((n, i) => { const b = btn(null, () => send({what: 'power', value: i + 1})); b.setAttribute('aria-pressed', c.power === i + 1); b.append(pic('small=1&power=' + (i + 1), 128), n); return b; }))],
     c.hero > 0 && el('h2', {}, c.choice === 3 ? call : 'My team'), el('div', {class: 'team' + (c.team.length > 3 ? ' four' : '')}, c.team.map(card)),
-    c.hero > 0 && el('p', {class: 'dim'}, 'Each hero keeps their own points. One who reaches 160 makes room for another, and when all three reach 600 they fuse into one.'),
+    c.hero > 0 && el('p', {class: 'dim'}, 'Each hero keeps their own points. One who reaches 50 makes room for another, and when all three reach 300 they fuse into one.'),
     c.extras[2].open && field('Hair colour', icing),
     el('h2', {}, 'Unlocked by growing'), el('div', {class: 'card list'}, c.extras.map(x => el('p', {class: x.open ? '' : 'dim'}, icon(x.open ? 'i' : 'j'), x.name + (x.open ? '' : `, ${x.left} more points`)))),
     grownUps(c, heroPage),
@@ -377,7 +377,9 @@ async function logPage() {
     l.items.length ? l.items.map(x => el('div', {class: 'card ' + (x.critical ? 'red' : 'amber')}, el('div', {class: 'row'}, el('strong', {}, x.title), el('span', {class: 'dim'}, day(x.at))),
       x.name && el('p', {}, x.name), x.mac && el('p', {class: 'dim'}, x.mac + (x.rssi ? `, ${x.rssi} dBm` : '')), x.hunt && el('div', {class: 'acts'}, hunt(x, '')))) : el('p', {}, 'Nothing has happened yet.'),
     cardBox,
-    l.items.length > 0 && el('div', {class: 'acts'}, btn('Clear the log', async () => { if (sure('log')) { await post('reset', {what: 'log'}); logPage(); } })));
+    el('h2', {}, 'Clear'), el('p', {class: 'dim'}, 'Found devices count again from zero as %NAME% hears them. Saved devices and points stay.'),
+    el('div', {class: 'acts'}, btn('Clear the log', async () => { if (sure('log')) { await post('reset', {what: 'log'}); logPage(); } }),
+      btn('Clear log and found devices', async () => { if (sure('found')) { await post('reset', {what: 'found'}); logPage(); } })));
 }
 async function settingsPage() {
   const s = await get('settings');

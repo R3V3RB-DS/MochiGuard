@@ -60,8 +60,8 @@ static void finish(uint32_t now) {
   int n[around::GroupCount];
   around::count(n);
   r.networks = n[around::Networks];
-  for (int i = 0; i < BleDetector::kMax; i++) r.bluetooth += app.ble.records()[i].used && now - app.ble.records()[i].lastSeen < 300000;
-  for (int i = 0; i < LanDetector::kMaxHosts; i++) r.devices += app.lan.hosts()[i].used;
+  r.bluetooth = around::bluetooth();
+  r.devices = n[around::OnWifi];
   r.wifiTip = routerTip();
   if (r.clean()) app.alerts.allClear();
   at = -1;

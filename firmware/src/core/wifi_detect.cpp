@@ -184,6 +184,7 @@ void WifiDetector::onBeacon(const MgmtFrame& f, uint32_t now) {
   bool isNew;
   ApRecord& a = record(f.bssid, now, isNew);
   a.lastSeen = now;
+  a.hidden = false;
   a.rssi = f.rssi;
   a.channel = f.apChannel ? f.apChannel : f.rxChannel;
   a.sec = f.sec;

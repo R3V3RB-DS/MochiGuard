@@ -129,14 +129,13 @@ static void press(Gfx& g, int x, int y, int w, int h, uint32_t under = kBg) {
 static void press(Gfx& g, const Button& b) { press(g, b.x, b.y, b.w, b.h); }
 
 // The buttons at the bottom of a page. The whole strip reacts to a tap.
-static void footer(Gfx& g, const char* left, const char* right, bool rightOn = true) {
+static void footer(Gfx& g, const char* left, const char* right) {
   int W = g.width(), H = g.height(), m = margin(g), y = listFoot(g) + 4, h = H - y - 6;
   Icon li = !strcmp(left, "Back") ? Icon::Back : !strcmp(left, "Stop") || !strcmp(left, "Close") ? Icon::Close : Icon::None;
   if (!right) { pill(g, m, y, W - 2 * m, h, left, li, kRaise, kText, kBg); return; }
   int w = (W - 3 * m) / 2;
   pill(g, m, y, w, h, left, li, kRaise, kText, kBg);
-  if (rightOn) pill(g, W - m - w, y, w, h, right, strcmp(right, "Top") ? Icon::Next : Icon::None, kGold, kInk, kBg, true);
-  else type::box(g, W - m - w, y, w, h, corner(g), kPanel, kBg);
+  pill(g, W - m - w, y, w, h, right, strcmp(right, "Top") ? Icon::Next : Icon::None, kGold, kInk, kBg, true);
 }
 
 static void bar(Gfx& g, int x, int y, int w, int h, int percent, uint32_t colour, uint32_t under = kBg) {
@@ -560,7 +559,7 @@ static const Entry kEntries[] = {
   {"Portal", Icon::Phone, kSky}, {"Saved", Icon::Saved, kGreen}, {"Update", Icon::Download, kTeal}, {"Rotate", Icon::Rotate, kViolet}, {"Grown-ups", Icon::Key, kGold}, {"Power off", Icon::Power, kCoral},
   {"Radar", Icon::Radar, kTeal}, {"Channel map", Icon::Wifi, kSky}, {"Bluetooth mix", Icon::Bluetooth, kViolet}, {"Badges", Icon::Trophy, kGold},
   {"Launch portal", Icon::Phone, 0}, {"Yes, power off", Icon::Power, 0}, {"No, stay on guard", Icon::Shield, 0}, {"Yes, remove", Icon::Bin, 0}, {"No, keep it", Icon::Close, 0},
-  {"Hunt it", Icon::Hunt, 0}, {"Allow", Icon::Check, 0}, {"Remove", Icon::Bin, 0}, {"Yes, clear", Icon::Bin, 0}};
+  {"Hunt it", Icon::Hunt, 0}, {"Allow", Icon::Check, 0}, {"Remove", Icon::Bin, 0}, {"Log and devices", Icon::Bin, 0}, {"Log only", Icon::Log, 0}, {"Keep all", Icon::Close, 0}};
 static Entry entry(const char* s) {
   for (auto& k : kEntries) if (!strcmp(k.s, s)) return k;
   return {s, Icon::None, kTeal};
@@ -575,6 +574,8 @@ static Button menuButton(Gfx& g, int count, int i) {
     int cols = wide && count > 2 ? 2 : 1, rows = (count + cols - 1) / cols, top = H * (wide ? 45 : 40) / 100;
     int h = std::min((H - top - m + gap) / rows - gap, big(g) ? 64 : 46), w = (W - 2 * m - gap * (cols - 1)) / cols;
     top = H - m - rows * (h + gap) + gap;
+    if (cols == 2 && count % 2 && !i) return {ActAllow, "", m, top, W - 2 * m, h};  // the first one takes a whole row
+    if (cols == 2 && count % 2) i++;
     return {ActAllow, "", m + (i % cols) * (w + gap), top + (i / cols) * (h + gap), w, h};
   }
   int y = listFoot(g) + 4, fh = H - y - 6, top = headHeight(g) + 1, left = m, foot = y - gap;
@@ -615,7 +616,7 @@ void menu(Gfx& g, const char* head, const char* note, const char* const* labels,
   bool tiles = count >= 5;
   g.startWrite();
   g.fillScreen(kBg);
-  static const struct { const char* s; Icon i; } heads[] = {{"Power off?", Icon::Power}, {"Remove it?", Icon::Bin}, {"Clear the log?", Icon::Bin}, {"Open the portal?", Icon::Phone}, {"Grown-ups", Icon::Key}, {"Update me", Icon::Download}, {"Hero tools", Icon::Wrench}, {"Settings", Icon::Gear}};
+  static const struct { const char* s; Icon i; } heads[] = {{"Power off?", Icon::Power}, {"Remove it?", Icon::Bin}, {"What to clear?", Icon::Bin}, {"Open the portal?", Icon::Phone}, {"Grown-ups", Icon::Key}, {"Update me", Icon::Download}, {"Hero tools", Icon::Wrench}, {"Settings", Icon::Gear}};
   Icon hi = tiles ? Icon::Shield : Icon::Info;
   for (auto& k : heads) if (!strcmp(k.s, head)) hi = k.i;
   header(g, head, hi, "", tiles ? hi == Icon::Shield ? kGreen : kTeal : kGold);
@@ -687,7 +688,7 @@ void list(Gfx& g, const char* head, const MenuRow* rows, int count, const char* 
     ink(g, tiny(g), kDim);
     fitString(g, r.under, x, ty + bl, W - m - x - rw);
   }
-  footer(g, "Back", right ? right : "More", right != nullptr);
+  footer(g, "Back", right);
   g.endWrite();
 }
 

@@ -266,6 +266,7 @@ void BleDetector::onAdv(const Mac& mac, const uint8_t* adv, size_t len, int8_t r
   }
   r.source = Source::Ble;
   r.lastSeen = now;
+  r.hidden = false;
   r.rssi = rssi;
   if (r.hits < 0xFFFF) r.hits++;
   if (info.name[0]) memcpy(r.name, info.name, sizeof(r.name));
@@ -310,6 +311,7 @@ void BleDetector::onClassic(const Mac& mac, const char* name, int8_t rssi, uint3
   if (now - r.lastSeen > 300000) { r.firstSeen = now; r.hits = 0; r.reported = false; }
   r.source = Source::Classic;
   r.lastSeen = now;
+  r.hidden = false;
   if (rssi) r.rssi = rssi;
   if (r.hits < 0xFFFF) r.hits++;
   if (Gadget g = gadgetFromClass(deviceClass); deviceClass && g > r.clues.what) r.clues.what = g;

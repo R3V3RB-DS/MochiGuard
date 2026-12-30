@@ -201,6 +201,7 @@ void LanDetector::touchHost(const LanRecord& r, uint32_t now) {
   }
   slot->ip = r.srcIp;
   slot->lastSeen = now;
+  slot->hidden = false;
   if (r.kind == LanRecord::Named) memcpy(slot->name, r.name, sizeof(slot->name));
   if (!fresh) return;
   for (auto& e : early_) if (e.mac == r.src && !slot->name[0]) memcpy(slot->name, e.name, sizeof(slot->name));

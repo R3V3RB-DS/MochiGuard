@@ -30,13 +30,14 @@ update mark (`kFirmwareStamp`) and the old card log keep the old name, so that s
 - "Block" is defensive only. Never add deauth, jamming or any other transmission aimed at other people's devices.
 - The characters are original anime-style heroes, each picked by the person and each with seven stages: Taro (storm knight, WiFi, blue and purple), Boba (bubble tea mage,
   Bluetooth), Mochi (fox ninja, tracking). Every hero has full detection and alerts from the start. The speciality only adds double points and an extra tool,
-  and all skills end up equal. Another hero can join for each one who reaches stage 4. Points are kept for each hero. When all three are fully
-  grown they fuse into Eclipse, the moon god, which is the end game.
+  and all skills end up equal. Another hero can join for each one who reaches 50 points (`Team::kJoinAt`). Points are kept for each hero. When all three are fully
+  grown, at 300 points each, they fuse into Eclipse, the moon god, which is the end game.
   Taro was called Crumb up to version 11. His name is only in `kKnightName` (`src/core/team.h`), and his save is still called `crumb`.
 - Playing: `src/core/game` is the mini game, `Team::play` hands out its points and those of treats from one saved budget (15, refilled 3 every 2 hours). Badges never
   reward attacks. Any alert interrupts the play room and the game, and the game waits for it. In the game, colour gives a threat away only for the first 8 points.
 - No chat between boards: the program space is better spent on what is there.
-- The log can be cleared on the board (Clear, then a question) and in the portal. Both use `App::clearLog`. Open alerts stay.
+- Clearing found devices only hides them until they are heard again (`around::clear`). It must never reset a detector, or a tracker could start over.
+- The log can be cleared on the board (Clear, then a choice) and in the portal. Both use `App::clearLog`. Open alerts stay.
 - One attack gives one alert: the same kind of attack from many addresses is put together (`AlertCenter`), and an open red alert is never pushed out by a lesser one.
 - No human tracker for now. The ESP32 alone can only sense that something moved, not who, where or how many. A radar sensor such as the HLK-LD2450 could.
 - The flood alert must stay quick and must not count real gadgets that stay: see `ble_detect`. It was tried with a real test flood and caught it within seconds.
@@ -48,7 +49,7 @@ update mark (`kFirmwareStamp`) and the old card log keep the old name, so that s
 
 ## Status
 
-- Version 13 is the newest, and the first to be published. Setup, the portal, no-WiFi mode, lists, log, fox hunt, full sweep, radar, grown-ups mode, heroes, the
+- Version 14 is the newest, and the first to be published. Setup, the portal, no-WiFi mode, lists, log, fox hunt, full sweep, radar, grown-ups mode, heroes, the
   mini game and updating from an Android phone through the portal (mobile data off, `http://4.3.2.1` in a normal browser) were confirmed on real boards with earlier versions.
 - About 60 KB of the 1.92 MB program slot is free. Working memory in the emulator, without Bluetooth: 87 KB free, 69 KB at the lowest. The portal's Settings page shows it for a real board.
   A memory card adds room for pictures and logs, not for program code.
@@ -78,7 +79,8 @@ Flashing the whole file at `0x0` erases the settings. Updating from the portal k
 - `src/type`: smooth letters, icons and rounded boxes. Always give the colour underneath: many boards can't read their screen back, so never use drawing that does.
 - `src/ui`: every screen. It also builds on a computer for `tools/preview.sh`.
 - `src/core/gadget`: says what a nameless device is. `src/core/maker_data.h` (made by `tools/make_makers.py`) takes 90 KB, so shorten that list first if space runs out.
-- `src/around`: what was heard in the last 5 minutes, by type.
+- `src/around`: what is near now, by type. How long something counts as near is in `near()` of `BleRecord` and `ApRecord`. The detectors remember for longer, so never shorten
+  their memory to make a counter smaller.
 - `src/sweep`: the full sweep, one step at a time from the main loop, so detection and alerts carry on during it.
 - `src/main.cpp`: main loop, screens and button actions. Detectors run only here. WiFi, network and Bluetooth
   callbacks just queue records, so they must stay quick.

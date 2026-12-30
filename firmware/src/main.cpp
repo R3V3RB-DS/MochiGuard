@@ -253,7 +253,7 @@ const char* App::pickHero(Hero h, bool& ok) {
   art::Look before = look();
   bool isNew = !team.joined(h), first = team.hero() == Hero::None, same = team.hero() == h;
   ok = team.pick(h, settings.v7.unlockAll);
-  if (!ok) return h == Hero::Eclipse ? "Eclipse appears when all three heroes are fully grown and fuse." : "Grow a hero to 160 points and there is room for one more. Everyone keeps their own points.";
+  if (!ok) return h == Hero::Eclipse ? "Eclipse appears when all three heroes are fully grown and fuse." : "Grow a hero to 50 points and there is room for one more. Everyone keeps their own points.";
   if (!same) grow(before);
   snprintf(text, sizeof(text), first ? "%s is your first hero! All your points came along." : isNew ? "%s joined the team!" : "%s is on guard now.", Team::heroName(h));
   return text;
@@ -261,7 +261,7 @@ const char* App::pickHero(Hero h, bool& ok) {
 const char* App::fuseHeroes(bool& ok) {
   art::Look before = look();
   ok = team.fuse();
-  if (!ok) return "All three heroes have to be fully grown first, with 600 points each.";
+  if (!ok) return "All three heroes have to be fully grown first, with 300 points each.";
   grow(before);
   static char text[64];
   snprintf(text, sizeof(text), "%s, Mochi and Boba became Eclipse, the moon god!", kKnightName);
@@ -270,7 +270,7 @@ const char* App::fuseHeroes(bool& ok) {
 const char* App::pickPower(Power p, bool& ok) {
   art::Look before = look();
   ok = team.choose(p);
-  if (!ok) return "This hero has to grow to 320 points first.";
+  if (!ok) return "This hero has to grow to 200 points first.";
   grow(before);
   return "What a power!";
 }
@@ -532,11 +532,8 @@ static void drawHome(bool full) {
   static char status[64];
   int near[around::GroupCount];
   around::count(near);
-  int devices = 0, bluetooth = 0, networks = 0;
+  int devices = near[around::OnWifi], bluetooth = around::bluetooth(), networks = near[around::Networks];
   uint32_t now = millis();
-  for (int i = 0; i < LanDetector::kMaxHosts; i++) devices += app.lan.hosts()[i].used;
-  for (int i = 0; i < BleDetector::kMax; i++) bluetooth += app.ble.records()[i].used && now - app.ble.records()[i].lastSeen < 300000;
-  for (int i = 0; i < WifiDetector::kMaxAps; i++) networks += app.wifi.aps()[i].used && now - app.wifi.aps()[i].lastSeen < 300000;
   bool on = radio::online();
   bool btOff = app.btTried && !app.btOk;
   bool roaming = app.settings.v4.noJoin || !app.settings.ssid[0], watching = roaming && app.settings.ssid[0];
@@ -658,15 +655,13 @@ static ui::Blip blips[142];
 static Mac blipMac[142];
 static int blipCount = 0;
 
-static const char* const kRemove[] = {"Yes, remove", "No, keep it"}, * const kClear[] = {"Yes, clear", "No, keep it"};
+static const char* const kRemove[] = {"Yes, remove", "No, keep it"}, * const kClear[] = {"Log and devices", "Log only", "Keep all"};
+
+static const char kClearText[] = "Found devices count again from zero. Saved devices and points stay.";
 
 static int pageTotal() {
   if (page == Page::Around) return around::GroupCount;
-  if (page == Page::Group && group == around::AllBluetooth) {
-    int n = 0;
-    around::each([](const around::Item& i, void* c) { *static_cast<int*>(c) += i.source == Source::Ble || i.source == Source::Classic; }, &n);
-    return n;
-  }
+  if (page == Page::Group && group == around::AllBluetooth) return around::bluetooth();
   if (page == Page::Group) { int n[around::GroupCount]; around::count(n); return n[group]; }
   if (page == Page::Guide) return int(Topic::Count);
   if (page == Page::Badges) return Team::kBadges;
@@ -887,7 +882,7 @@ static void drawChannels(bool force) {
   for (int i = 0; i < 13; i++) b[i] = {names[i], 0, i + 1 == own ? 0xFFC93Cu : i == 0 || i == 5 || i == 10 ? 0x4FD3C4u : 0x3E7C86u};
   for (int i = 0; i < WifiDetector::kMaxAps; i++) {
     const ApRecord& a = app.wifi.aps()[i];
-    if (a.used && now - a.lastSeen < 300000 && a.channel >= 1 && a.channel <= 13) { b[a.channel - 1].value++; total++; }
+    if (a.near(now) && a.channel >= 1 && a.channel <= 13) { b[a.channel - 1].value++; total++; }
   }
   // Neighbours up to two channels away get in the way as well.
   auto load = [&](int ch) { int n = 0; for (int c = std::max(1, ch - 2); c <= std::min(13, ch + 2); c++) n += b[c - 1].value; return n; };
@@ -948,7 +943,7 @@ static void drawMenu(bool force) {
     }
     case Page::PowerOff: ui::menu(g, "Power off?", PRODUCT_NAME " cannot protect you while it is off.", kPower, 2); return;
     case Page::Launch: ui::menu(g, "Open the portal?", "Use it on your phone to change anything.", kLaunch, 2); return;
-    case Page::ClearLog: ui::menu(g, "Clear the log?", "Every event in it is erased. A memory card keeps its own copy.", kClear, 2); return;
+    case Page::ClearLog: ui::menu(g, "What to clear?", kClearText, kClear, 3); return;
     case Page::Remove: ui::menu(g, "Remove it?", picked.name, kRemove, 2); return;
     case Page::Detail: {
       Do d[4]; const char* labels[4];
@@ -962,6 +957,7 @@ static void drawMenu(bool force) {
       Choice ch = app.team.choice();
       if (ch == Choice::Join) snprintf(unlock, sizeof(unlock), "There is room for a new hero!");
       else if (ch == Choice::Fuse) snprintf(unlock, sizeof(unlock), "All three are fully grown. Fuse them!");
+      else if (app.team.heroesLeft() && app.team.unlocked(Extra::Radar) && app.team.points() < Team::kJoinAt) snprintf(unlock, sizeof(unlock), "Next: a new hero at %u", unsigned(Team::kJoinAt));
       else for (int i = 0; i < int(Extra::Count); i++) {
         if (app.team.unlocked(Extra(i))) continue;
         snprintf(unlock, sizeof(unlock), "Next: %s", Team::extraName(Extra(i)));
@@ -1022,9 +1018,9 @@ static void drawMenu(bool force) {
   if (!force && h == drawnHash) return;
   drawnHash = h;
   const char* head = page == Page::Devices ? "Saved devices" : page == Page::Around ? "Nearby" : page == Page::Results ? (sweep::result().clean() ? "All clear" : "Worth a look") : page == Page::Guide ? "Learn" : page == Page::Badges ? "Badges" : page == Page::Group ? around::title(group) : "Log";
-  const char* empty = page == Page::Devices ? "None yet. Press Allow on an alert to add one." : page == Page::Group && group == around::OnWifi ? PRODUCT_NAME " is not on a WiFi now, or is still looking." : page == Page::Group ? "None heard in the last 5 minutes. Still listening." : "Nothing has happened yet.";
+  const char* empty = page == Page::Devices ? "None yet. Press Allow on an alert to add one." : page == Page::Group && group == around::OnWifi ? PRODUCT_NAME " is not on a WiFi now, or is still looking." : page == Page::Group ? "None near right now. Still listening." : "Nothing has happened yet.";
   int fit = std::max(1, ui::listRows(g));
-  ui::list(g, head, rows, rowCount, empty, more ? "More" : pageStart ? "Top" : nullptr, pageStart / fit + 1, (pageTotal() + fit - 1) / fit, page == Page::Log && rowCount ? "Clear" : nullptr);
+  ui::list(g, head, rows, rowCount, empty, more ? "More" : pageStart ? "Top" : nullptr, pageStart / fit + 1, (pageTotal() + fit - 1) / fit, page == Page::Log ? "Clear" : nullptr);
 }
 
 static void launchPortal() { portal::open(); show(View::Portal); }
@@ -1278,15 +1274,17 @@ static void onMenuTap(const Screen::Tap& t) {
       break;
     }
     case Page::ClearLog: {
-      int hit = ui::menuHit(g, 2, t.x, t.y);
-      if (hit == 0) { app.clearLog(); say("Log cleared", "A fresh start. Everything new will show up here.", 0x2FBF71u, 3000); page = Page::Log; pageStart = 0; backToMenu = true; }
-      else if (hit == 1) openMenu(Page::Log);
+      int hit = ui::menuHit(g, 3, t.x, t.y);
+      if (hit == 0) { app.clearLog(); around::clear(); show(View::Home); }  // where the counters start again from zero
+      else if (hit == 1) { app.clearLog(); say("Log cleared", "A fresh start. Everything new will show up here.", 0x2FBF71u, 3000); page = Page::Log; pageStart = 0; backToMenu = true; }
+      else if (hit == 2) openMenu(Page::Log);
       break;
     }
     default: {
       int row = 0;
-      ui::ListHit hit = ui::listHit(g, t.x, t.y, row, page == Page::Log && rowCount ? "Clear" : nullptr);
+      ui::ListHit hit = ui::listHit(g, t.x, t.y, row, page == Page::Log ? "Clear" : nullptr);
       if (hit == ui::ListHit::Action) { openMenu(Page::ClearLog); break; }
+      if (hit == ui::ListHit::More && !pageStart && rowCount >= pageTotal()) hit = ui::ListHit::Back;  // one page: Back fills the row
       if (hit == ui::ListHit::Back) { if (page == Page::Group && groupBack == Page::Main) show(View::Home); else openMenu(page == Page::Group ? groupBack : page == Page::Badges ? Page::Tools : page == Page::Devices ? Page::Settings : Page::Main); }
       else if (hit == ui::ListHit::More && (pageStart || pageStart + rowCount < pageTotal())) { pageStart = pageStart + rowCount < pageTotal() ? pageStart + rowCount : 0; redraw = true; }
       else if (hit == ui::ListHit::Row && row < rowCount) {

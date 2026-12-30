@@ -33,12 +33,14 @@ struct LanHost {
   uint8_t asked = 0;  // how often it was asked for its name
   bool rtsp = false;  // answered on the camera streaming port
   bool used = false;
+  bool hidden = false;  // cleared by the person, until it is heard again
 };
 
 class LanDetector {
  public:
   static constexpr int kMaxHosts = 48;
   explicit LanDetector(EventSink& sink) : sink_(sink) {}
+  void hideAll() { for (LanHost& h : hosts_) h.hidden = true; }
   void setNetwork(uint32_t myIp, uint32_t gatewayIp, const Mac& myMac) {
     myIp_ = myIp; gwIp_ = gatewayIp; myMac_ = myMac;
   }

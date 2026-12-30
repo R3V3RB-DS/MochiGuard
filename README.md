@@ -99,7 +99,7 @@ up during a sweep. "All clear" means nothing MochiGuard can hear: see [what it c
 
 ## Nearby
 
-**Nearby** in the menu lists what MochiGuard heard in the last 5 minutes: trackers, cameras, Flipper Zeros, skimmer parts, hacking
+**Nearby** in the menu lists what MochiGuard can hear near you now: trackers, cameras, Flipper Zeros, skimmer parts, hacking
 tools, other Bluetooth devices, networks and the devices on your WiFi. Trackers show here at once, with how long they have been near, before the 10 minutes that
 set off an alert. Tap a line to hunt it, allow it or learn about it. **Tools, Radar** shows the same things as dots: nearer the middle is a stronger signal. MochiGuard can't tell where a signal comes from, so only the distance means anything. A hollow dot is a tracker with its owner. Tap a dot to see that device and hunt it. Police body cameras (Axon) and DJI gear are listed as possible cameras
 and never alert.
@@ -124,7 +124,8 @@ that WiFi, and not for devices that use 5 GHz.
   well as its address, so a stranger's Flipper with the same name is silenced too.
 - **Everything found is logged by itself,** so alerts have no Save button. MochiGuard points out the same harmless device again only
   after it has been gone for a day. Trackers, skimmers and hacking gadgets are pointed out again after 6 hours. Attacks always alert.
-- **Clear** on the Log page starts a fresh log, after asking if you are sure. It also clears the alerts you have dealt with. A memory card keeps its own copy.
+- **Clear** on the Log page asks what to clear. **Log only** starts a fresh log. **Log and devices** also sets the counters on the home screen to zero, and they fill up again
+  with what is really near you. Saved, allowed and blocked devices, points and badges stay, and MochiGuard stays on guard. A memory card keeps its own copy of the log.
 - **One attack, one alert:** when many devices set off the same kind of alert at once, MochiGuard puts them together instead of asking about each one.
 - **Tell me when it returns** (portal, Scan) watches for one device and keeps its visits, for up to 32 devices. Devices saved in
   older versions are still there.
@@ -156,12 +157,13 @@ earns double points for it, and starts with its tool. The others get that tool a
 | 0 | Baby | Alerts, sweep, Nearby, fox hunt, lessons, lists and the log. These are never locked |
 | 12 | Toddler | Radar |
 | 35 | Kid | A new look |
+| 50 | | Room for a new hero |
 | 80 | First evolution | All three hero tools |
-| 160 | Master | Hair colours, and room for a new hero |
-| 320 | Super | Pick Solar, Storm or Nova |
-| 600 | Eternal | Fully grown |
+| 130 | Master | Hair colours |
+| 200 | Super | Pick Solar, Storm or Nova |
+| 300 | Eternal | Fully grown |
 
-**The team.** Whenever a hero becomes a master, another can join. Change who is on guard under **Heroes** in the menu or the portal. Everyone keeps their own
+**The team.** Once your hero has 50 points, a second one can join. Get that one to 50 as well, and the third can too. Change who is on guard under **Heroes** in the menu or the portal. Everyone keeps their own
 points, and nothing you unlocked locks again.
 
 **The ending.** When all three are fully grown, they can fuse into **Eclipse**, the moon god. Eclipse keeps gaining levels, and the other three stay in the team.

@@ -245,7 +245,7 @@ static void getNetworks() {
   j.obj().yes("scanning", radio::scanning()).list("items");
   const ApRecord* a = app.wifi.aps();
   for (int i = 0; i < WifiDetector::kMaxAps; i++) {
-    if (!a[i].used) continue;
+    if (!a[i].used || a[i].hidden || millis() - a[i].lastSeen > 600000) continue;
     j.obj().mac("mac", a[i].bssid).str("ssid", a[i].ssid).num("rssi", a[i].rssi).num("channel", a[i].channel).num("ago", ago(a[i].lastSeen));
     securityJson(j, a[i].sec);
     const char* brand = brandOf(a[i].bssid);
@@ -264,7 +264,7 @@ static void getBluetooth() {
   j.obj().yes("ok", app.btOk).list("items");
   const BleRecord* r = app.ble.records();
   for (int i = 0; i < BleDetector::kMax; i++) {
-    if (!r[i].used || millis() - r[i].lastSeen > 600000) continue;
+    if (!r[i].near(millis())) continue;
     char title[40];
     bleTitle(r[i], title, sizeof(title));
     j.obj().mac("mac", r[i].mac).str("name", r[i].name).str("title", title).str("kind", r[i].kind == BleKind::PopUp ? "" : bleKindName(r[i].kind)).yes("tracker", isTracker(r[i].kind)).yes("camera", isCamera(r[i].kind))
@@ -282,7 +282,7 @@ static void getDevices() {
   j.obj().yes("scanning", app.lanScanning()).yes("online", radio::online()).list("items");
   LanHost* h = app.lan.hosts();
   for (int i = 0; i < LanDetector::kMaxHosts; i++) {
-    if (!h[i].used) continue;
+    if (!h[i].used || h[i].hidden) continue;
     char ip[16]; ipStr(h[i].ip, ip);
     const char* cam = cameraMaker(h[i].mac);
     char title[40];
@@ -728,6 +728,7 @@ static void postReset() {
   String w = server.arg("what");
   if (w == "restart") { reply(true, "Restarting"); app.restartSoon(500); return; }
   if (w == "lists") { app.lists.clear(); app.log.clear(); app.listsChanged(); store::saveLog(app.log); return reply(true, "Your lists are empty now"); }
+  if (w == "found") { app.clearLog(); around::clear(); return reply(true, "Log and found devices cleared"); }
   if (w == "log") { app.clearLog(); return reply(true, "Log cleared"); }
   if (w == "card") return card::erase() ? reply(true, "The card's log is deleted") : reply(false, PRODUCT_NAME " cannot read a card");
   if (w == "alerts") { app.alerts.clear(); return reply(true, "Alert history cleared"); }

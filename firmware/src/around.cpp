@@ -11,7 +11,7 @@ namespace around {
 
 using namespace mc;
 
-static constexpr uint32_t kFreshMs = 300000;
+static constexpr uint32_t kFreshMs = 300000;  // what can still be hunted
 
 const char* title(Group g) {
   static const char* const names[] = {"Trackers", "Cameras", "Flipper Zeros", "Skimmer parts", "Hacking tools", "Other Bluetooth", "WiFi networks", "On your WiFi"};
@@ -24,11 +24,12 @@ static Topic topicFor(Group g, bool flock, bool glasses) {
   return flock ? Topic::PlateCameras : glasses ? Topic::Glasses : of[g];
 }
 
-void each(void (*fn)(const Item&, void*), void* ctx) {
+// all: also what went quiet a few minutes ago or was cleared.
+static void walk(void (*fn)(const Item&, void*), void* ctx, bool all) {
   uint32_t now = millis();
   const BleRecord* r = app.ble.records();
   for (int i = 0; i < BleDetector::kMax; i++) {
-    if (!r[i].used || now - r[i].lastSeen > kFreshMs) continue;
+    if (all ? !r[i].used || now - r[i].lastSeen > kFreshMs : !r[i].near(now)) continue;
     Item it;
     it.mac = r[i].mac; it.source = r[i].source; it.rssi = r[i].rssi;
     it.minutes = uint16_t((r[i].lastSeen - r[i].firstSeen) / 60000);
@@ -50,7 +51,7 @@ void each(void (*fn)(const Item&, void*), void* ctx) {
   }
   const ApRecord* a = app.wifi.aps();
   for (int i = 0; i < WifiDetector::kMaxAps; i++) {
-    if (!a[i].used || now - a[i].lastSeen > kFreshMs) continue;
+    if (all ? !a[i].used || now - a[i].lastSeen > kFreshMs : !a[i].near(now)) continue;
     Item it;
     it.mac = a[i].bssid; it.source = Source::Wifi; it.rssi = a[i].rssi; it.channel = a[i].channel;
     const char* maker = cameraMaker(a[i].bssid);
@@ -65,7 +66,7 @@ void each(void (*fn)(const Item&, void*), void* ctx) {
   }
   LanHost* h = app.lan.hosts();
   for (int i = 0; i < LanDetector::kMaxHosts; i++) {
-    if (!h[i].used) continue;
+    if (!h[i].used || (h[i].hidden && !all)) continue;
     bool camera = cameraMaker(h[i].mac) || h[i].rtsp;
     Item it;
     char title[40];
@@ -80,6 +81,16 @@ void each(void (*fn)(const Item&, void*), void* ctx) {
     fn(it, ctx);
   }
 }
+
+void each(void (*fn)(const Item&, void*), void* ctx) { walk(fn, ctx, false); }
+
+int bluetooth() {
+  int n = 0;
+  each([](const Item& i, void* c) { *static_cast<int*>(c) += i.source == Source::Ble || i.source == Source::Classic; }, &n);
+  return n;
+}
+
+void clear() { app.ble.hideAll(); app.wifi.hideAll(); app.lan.hideAll(); }
 
 void count(int out[GroupCount]) {
   for (int i = 0; i < GroupCount; i++) out[i] = 0;
@@ -129,7 +140,7 @@ int page(Group g, int start, Item* out, int want) {
 
 bool find(const Mac& m, Item& out) {
   struct Want { Mac m; Item* out; bool found; } w = {m, &out, false};
-  each([](const Item& it, void* c) { Want& q = *static_cast<Want*>(c); if (!q.found && it.mac == q.m) { *q.out = it; q.found = true; } }, &w);
+  walk([](const Item& it, void* c) { Want& q = *static_cast<Want*>(c); if (!q.found && it.mac == q.m) { *q.out = it; q.found = true; } }, &w, true);
   return w.found;
 }
 

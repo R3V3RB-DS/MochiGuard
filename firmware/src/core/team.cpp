@@ -6,7 +6,7 @@
 
 namespace mc {
 
-static const uint32_t kFrom[Team::kStages] = {0, 12, 35, 80, 160, 320, 600};
+static const uint32_t kFrom[Team::kStages] = {0, 12, 35, 80, 130, 200, 300};
 static const uint8_t kWorth[] = {1, 3, 3, 2, 5, 5, 0};
 static const uint8_t kMost[] = {8, 4, 4, 4, 4, 4, 3, 5};
 static constexpr int kPractice = 7;
@@ -56,9 +56,9 @@ void Team::nameOf(Hero h, char* out, size_t cap) const {
 }
 
 bool Team::roomToJoin() const {
-  int in = 0, masters = 0;
-  for (Hero h : kStarter) if (joined(h)) { in++; masters += stageOf(h) >= 4; }
-  return in < kStarters && in <= masters;
+  int in = 0, ready = 0;
+  for (Hero h : kStarter) if (joined(h)) { in++; ready += pointsOf(h) >= kJoinAt; }
+  return in < kStarters && in <= ready;
 }
 void Team::swapIn(Hero h) {
   s_.points = t_.points[int(h)]; s_.power = t_.power[int(h)];
@@ -117,7 +117,7 @@ int Team::unlockStage(Extra e) {
   return at[e < Extra::Count ? int(e) : 0];
 }
 const char* Team::extraName(Extra e) {
-  static const char* const n[] = {"Radar", "Every hero tool", "Hair colours, new hero", "Super evolution"};
+  static const char* const n[] = {"Radar", "Every hero tool", "Hair colours", "Super evolution"};
   return n[e < Extra::Count ? int(e) : 0];
 }
 uint32_t Team::pointsFor(Extra e) const { uint32_t at = kFrom[unlockStage(e)]; return unlocked(e) || s_.points >= at ? 0 : at - s_.points; }

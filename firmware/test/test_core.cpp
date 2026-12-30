@@ -523,6 +523,29 @@ static void test_one_attack_one_alert() {
   ac.clearClosed(); CHECK(ac.count() == 0 && ac.level() == AlertCenter::Level::Calm);
 }
 
+// The counters show what is near now, and clearing them must not touch what the detectors remember.
+static void test_near_and_clear() {
+  Capture c; BleDetector b(c); b.setTrackerMinutes(10);
+  Bytes tag = {30, 0xFF, 0x4C, 0x00, 0x12, 0x19, 0x10}; tag.resize(31);
+  Bytes gadget = {5, 0x09, 'J', 'B', 'L', '1'};
+  auto hear = [&](int id, const Bytes& a, uint32_t t) { b.onAdv(mac(uint8_t(id)), a.data(), a.size(), -60, t, true); };
+  auto near = [&](uint32_t t) { int n = 0; for (int i = 0; i < BleDetector::kMax; i++) n += b.records()[i].near(t); return n; };
+  hear(1, gadget, 1000); CHECK(near(1000) == 0);             // once: only passing by
+  hear(1, gadget, 2000); CHECK(near(2000) == 1 && near(61000) == 1 && near(62000) == 0);
+  for (uint32_t t = 1000; t < 500000; t += 5000) hear(2, tag, t);
+  CHECK(near(500000) == 1 && !c.count(Threat::Tracker));
+  b.hideAll(); CHECK(near(500000) == 0);
+  hear(2, tag, 501000); CHECK(near(501000) == 1);
+  for (uint32_t t = 505000; t < 610000; t += 5000) hear(2, tag, t);
+  CHECK(c.count(Threat::Tracker) == 1);                      // ten minutes still counts from before the clearing
+  b.onClassic(mac(3), "Speaker", -50, 700000); CHECK(near(700000) == 2 && near(890000) == 1 && near(950000) == 0);
+  WifiDetector w(c); setupHome(w);
+  feed(w, beacon(mac(9), "Cafe", 6, 1), 1000);
+  auto nets = [&](uint32_t t) { int n = 0; for (int i = 0; i < WifiDetector::kMaxAps; i++) n += w.aps()[i].near(t); return n; };
+  CHECK(nets(2000) == 1 && nets(130000) == 0); w.hideAll(); CHECK(nets(2000) == 0 && w.findAp(mac(9)));
+  feed(w, beacon(mac(9), "Cafe", 6, 1), 3000); CHECK(nets(3000) == 1);
+}
+
 static void test_weeks_of_running() {
   CHECK(due(5, 5) && due(6, 5) && !due(5, 6) && due(0x90000000u, 5) && due(5, 0xFFFFFFF0u) && !due(0xFFFFFFF0u, 5));
   Capture c; WifiDetector w(c); setupHome(w);
@@ -671,7 +694,7 @@ static void test_hci() {
 }
 
 static void test_firmware_file() {
-  CHECK(firmwareVersion() == 13);
+  CHECK(firmwareVersion() == 14);
   Bytes app(5000, 0x4D);  // full of the stamp's first letter
   app[0] = 0xE9; app[12] = app[13] = 0;
   std::string stamp = "MoonCake-firmware:27;";
@@ -768,7 +791,13 @@ static void test_team() {
   Team j;
   auto train = [&](uint32_t upTo) { for (int k = 0; j.points() < upTo && k < 5000; k++) { j.tick(now += Team::kRefillMs + 1); j.learn(Topic(k % int(Topic::Count))); } };
   CHECK(j.pick(Hero::Knight) && !j.pick(Hero::Mochi) && !j.pick(Hero::Eclipse) && !j.fuse() && j.choice() == Choice::None);
-  train(160); CHECK(j.stage() == 4 && j.choice() == Choice::Join && j.unlocked(Extra::Icing));
+  {
+    Team q = j, was = j; j = q; train(Team::kJoinAt - 11); CHECK(j.points() < Team::kJoinAt && j.choice() == Choice::None && !j.pick(Hero::Boba));
+    train(Team::kJoinAt); CHECK(j.stage() == 2 && j.choice() == Choice::Join && j.pick(Hero::Boba) && j.choice() == Choice::None && !j.pick(Hero::Mochi));
+    train(Team::kJoinAt); CHECK(j.choice() == Choice::Join && j.pick(Hero::Mochi) && !j.heroesLeft() && j.choice() == Choice::None);
+    j = was;
+  }
+  train(130); CHECK(j.stage() == 4 && j.choice() == Choice::Join && j.unlocked(Extra::Icing));
   uint32_t crumb = j.points();
   CHECK(j.pick(Hero::Mochi) && j.points() == 0 && j.stage() == 0 && j.pointsOf(Hero::Knight) == crumb && !j.pick(Hero::Boba));
   CHECK(j.unlocked(Extra::Icing) && j.tool(Skill::Wifi) && !j.learned(Topic::BleSpam) && j.learn(Topic::BleSpam) == 5);  // nothing locks again, and there is new to learn
@@ -781,10 +810,10 @@ static void test_team() {
     CHECK(half.hero() == Hero::Mochi && half.points() == 5 && half.pointsOf(Hero::Knight) == crumb);
     half.loadTeam("x", 1); CHECK(half.points() == 5);
   }
-  train(600); CHECK(j.stage() == 6 && !j.readyToFuse() && j.pick(Hero::Knight) && j.points() == crumb);
-  CHECK(j.choice() == Choice::Join); train(320); CHECK(j.choice() == Choice::Power && j.choose(Power::Storm)); train(600);
+  train(300); CHECK(j.stage() == 6 && !j.readyToFuse() && j.pick(Hero::Knight) && j.points() == crumb);
+  CHECK(j.choice() == Choice::Join); train(200); CHECK(j.choice() == Choice::Power && j.choose(Power::Storm)); train(300);
   j.stageName(name, sizeof(name)); CHECK(!strcmp(name, "Eternal Storm Knight") && j.progress() == 100 && j.nextAt() == 0);
-  CHECK(j.pick(Hero::Boba) && j.power() == Power::None); train(580); CHECK(!j.fuse()); train(600);
+  CHECK(j.pick(Hero::Boba) && j.power() == Power::None); train(288); CHECK(!j.fuse()); train(300);
   CHECK(j.choice() == Choice::Fuse && j.fullyGrown() == 3 && j.fuse() && j.hero() == Hero::Eclipse && j.stage() == 6 && j.level() == 1);
   CHECK(!j.fuse() && j.skill(Skill::Tracking) == 5 && j.nextAt() == 200 && j.learnedCount() == int(Topic::Count));
   j.learn(Topic::BleSpam); CHECK(j.pick(Hero::Knight) && j.power() == Power::Storm && j.pick(Hero::Eclipse));
@@ -890,7 +919,7 @@ static void test_roaming() {
 int main() {
   test_parse_security(); test_parse_survives_garbage(); test_deauth(); test_evil_twin(); test_mesh_learned();
   test_clone_and_channel_move(); test_karma_flood_auth_pwn(); test_port_scan(); test_sweep_spoof_dhcp_new();
-  test_ble_kinds(); test_naming(); test_tag_changes_address(); test_lan_names(); test_tracker_following(); test_ble_spam_and_skimmer(); test_game(); test_lists_and_alerts(); test_one_attack_one_alert(); test_weeks_of_running(); test_text_and_time_wrap(); test_flipper_stays_quiet(); test_cameras(); test_journal(); test_starve_and_poison(); test_hci();
+  test_ble_kinds(); test_naming(); test_tag_changes_address(); test_lan_names(); test_tracker_following(); test_ble_spam_and_skimmer(); test_game(); test_lists_and_alerts(); test_one_attack_one_alert(); test_near_and_clear(); test_weeks_of_running(); test_text_and_time_wrap(); test_flipper_stays_quiet(); test_cameras(); test_journal(); test_starve_and_poison(); test_hci();
   test_firmware_file(); test_clock_and_csv(); test_late_clock(); test_team(); test_network_badge(); test_no_nagging(); test_all_clear(); test_huntable(); test_level_and_theft(); test_roaming();
   printf("%d checks, %d failed\n", checks, failures);
   return failures ? 1 : 0;

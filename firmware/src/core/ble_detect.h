@@ -45,6 +45,14 @@ struct BleRecord {
   uint16_t hits = 0;
   bool reported = false;
   bool used = false;
+  bool hidden = false;      // cleared by the person, until it is heard again
+  // Near now, for the counters and lists. Detection remembers for longer. Something heard only once was just passing by.
+  bool near(uint32_t now) const {
+    if (!used || hidden) return false;
+    bool notable = isTracker(kind) || isCamera(kind) || kind == BleKind::Flipper || kind == BleKind::SkimmerModule;
+    // Classic Bluetooth is only looked for every 90 seconds.
+    return now - lastSeen < (source == Source::Classic ? 200000u : notable ? 180000u : 60000u) && (notable || source == Source::Classic || hits > 1);
+  }
 };
 
 class BleDetector {
@@ -59,6 +67,7 @@ class BleDetector {
   bool moved(Mac& from, Mac& to) { if (!moved_) return false; moved_ = false; from = from_; to = to_; return true; }
   const BleRecord* records() const { return rec_; }
   const BleRecord* find(const Mac& m) const;
+  void hideAll() { for (BleRecord& r : rec_) r.hidden = true; }
  private:
   BleRecord& record(const Mac& m, uint32_t now);
   void follow(BleRecord& fresh, uint32_t now);
