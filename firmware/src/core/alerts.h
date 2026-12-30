@@ -59,7 +59,7 @@ class AlertCenter : public EventSink {
   // aimed at the person, such as a tracker, is pointed out again after six hours.
   struct Known { uint32_t key = 0, heard = 0; };
   static constexpr int kKnown = 64;
-  static constexpr uint32_t kDayMs = 86400000, kAgainMs = 21600000;
+  static constexpr uint32_t kDayMs = 86400000, kAgainMs = 21600000, kSoonMs = 600000;
   Known known_[kKnown];
   static uint32_t keyOf(Threat t, const Mac& m, const char* name);
   Known* knownFor(uint32_t key);  // the slot it is in, or nullptr

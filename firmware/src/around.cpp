@@ -15,7 +15,7 @@ using namespace mc;
 static constexpr uint32_t kFreshMs = 300000;  // what can still be hunted
 
 const char* title(Group g) {
-  static const char* const names[] = {"Trackers", "Cameras", "Flipper Zeros", "Skimmer parts", "Hacking tools", "Other Bluetooth", "WiFi networks", "On your WiFi"};
+  static const char* const names[] = {"Trackers", "Cameras", "Flipper Zeros", "Skimmer parts", "Suspicious gadgets", "Other Bluetooth", "WiFi networks", "On your WiFi"};
   if (g == AllBluetooth) return "Bluetooth";
   return g < GroupCount ? names[g] : "";
 }
@@ -36,7 +36,7 @@ static void sortOut(uint32_t now) {
   bleRepeats(app.ble.records(), BleDetector::kMax, now, bleRepeat);
   apRepeats(app.wifi.aps(), WifiDetector::kMaxAps, now, apRepeat, apPoints);
 }
-bool repeated(int i) { sortOut(millis()); return bleRepeat[i] && !app.ble.records()[i].notable(); }
+bool repeated(int i) { sortOut(millis()); return bleRepeat[i] && !app.ble.records()[i].notable() && !app.ble.records()[i].typed; }
 
 // Near: in range, each thing once. Repeats: every address in range. All: also what went quiet a few minutes ago or was cleared.
 enum class Walk { Near, Repeats, All };
@@ -56,6 +56,11 @@ static void walk(void (*fn)(const Item&, void*), void* ctx, Walk how) {
     it.group = isTracker(r[i].kind) ? Trackers : isCamera(r[i].kind) ? Cameras : r[i].kind == BleKind::Flipper ? Flippers
                : r[i].kind == BleKind::SkimmerModule ? Skimmers : OtherBluetooth;
     it.topic = topicFor(it.group, r[i].kind == BleKind::FlockGear, r[i].kind == BleKind::CameraGlasses || r[i].kind == BleKind::MetaGear);
+    it.pairing = r[i].pairing(now);
+    if (r[i].typed) {
+      const ListEntry* l = app.lists.match(it.mac, nullptr);
+      if (!l || l->kind != ListKind::Allow) { it.group = Tools; it.topic = Topic::Keyboard; what = "acts as a keyboard"; }
+    }
     char title[40];
     bleTitle(r[i], title, sizeof(title));
     it.named = title[0] != 0;
@@ -65,7 +70,7 @@ static void walk(void (*fn)(const Item&, void*), void* ctx, Walk how) {
       else { char says[40]; describe(r[i].clues, r[i].mac, r[i].privateAddress, says, sizeof(says)); snprintf(it.what, sizeof(it.what), "%.27s", says); }
     }
     // Nameless ones with the same description can't be told apart, unless the person saved one.
-    if (it.group == OtherBluetooth && !r[i].name[0] && app.lists.find(it.mac) == ListKind::None) it.kin = fnv1a(it.name, strlen(it.name)) << 1 | it.far | 2;
+    if (it.group == OtherBluetooth && !it.pairing && !r[i].name[0] && app.lists.find(it.mac) == ListKind::None) it.kin = fnv1a(it.name, strlen(it.name)) << 1 | it.far | 2;
     it.ago = now - r[i].lastSeen;
     fn(it, ctx);
   }
@@ -75,13 +80,15 @@ static void walk(void (*fn)(const Item&, void*), void* ctx, Walk how) {
     Item it;
     it.mac = a[i].bssid; it.source = Source::Wifi; it.rssi = a[i].strength.value(); it.far = a[i].strength.far(); it.channel = a[i].channel;
     const char* maker = cameraMaker(a[i].bssid);
-    const char* tool = attackTool(a[i].bssid, a[i].ssid);
+    const char* tool = attackTool(a[i].bssid, a[i].ssid, !a[i].sec.locked());
+    if (!tool && a[i].told) tool = "Porkchop";
     bool flock = flockWifi(a[i].bssid, a[i].ssid);
-    it.group = tool ? Tools : maker || flock || cameraSsid(a[i].ssid) ? Cameras : Networks;
+    it.group = tool || a[i].fake ? Tools : maker || flock || cameraSsid(a[i].ssid) ? Cameras : Networks;
     if (how == Walk::Near && it.group == Networks) { if (apRepeat[i]) continue; it.points = apPoints[i]; }
     it.topic = topicFor(it.group, flock && !tool, false);
     snprintf(it.name, sizeof(it.name), "%s", tool ? tool : flock ? "Flock Safety camera" : a[i].ssid[0] ? a[i].ssid : maker ? maker : "Hidden network");
-    if (const char* b = brandOf(a[i].bssid)) snprintf(it.what, sizeof(it.what), "%s", b);
+    if (a[i].fake) { snprintf(it.what, sizeof(it.what), "possible fake"); it.topic = Topic::EvilTwin; }
+    else if (const char* b = brandOf(a[i].bssid)) snprintf(it.what, sizeof(it.what), "%s", b);
     it.ago = now - a[i].lastSeen;
     fn(it, ctx);
   }

@@ -72,7 +72,7 @@ also fills in the times of events since that start.
 - **On your WiFi** it listens on your router's channel, and checks all the others for about 2 seconds once a minute.
 - **In no-WiFi mode** it spends about a third of a second on each of 13 channels, so a full round takes about 5 seconds. Where it
   hears an attack it stays for 3 seconds.
-- **Bluetooth** low energy listens for 60 ms in every 200 ms, and it looks for classic Bluetooth devices every 90 seconds.
+- **Bluetooth** low energy listens for 45 ms in every 100 ms, and it looks for classic Bluetooth devices every 45 seconds.
 - The menu pauses nothing. The portal keeps WiFi on one channel until it closes. Installing an update pauses everything.
 
 ## Sound, quiet hours and the memory card
@@ -91,7 +91,7 @@ The home screen shows a **threat level** for the last half hour: Low, Raised (an
 
 **Full sweep** is the first button in the menu, and the first tab under Scan in the portal. In about 40 seconds it checks every WiFi
 channel, then Bluetooth, then the devices on your home network if MochiGuard has joined it. At the end it lists trackers away from their owner,
-cameras, Flipper Zeros, skimmer parts, hacking tools, attacks and your router's settings, with anything found at the top. Tap a line to see the devices.
+cameras, Flipper Zeros, skimmer parts, suspicious gadgets, attacks and your router's settings, with anything found at the top. Tap a line to see the devices.
 Devices you allowed don't count.
 
 If nothing is unusual and no alert is waiting for an answer, the threat level goes back to Low. A new threat raises it again. Alerts still come
@@ -109,8 +109,8 @@ The home screen counts each thing once, and only what is close by:
 
 What it can't do: a phone may send from two or three made-up addresses at once, and nothing in the air says that they belong together. So the number of phones can still be a little high.
 
-**Nearby** in the menu lists what MochiGuard can hear near you now: trackers, cameras, Flipper Zeros, skimmer parts, hacking
-tools, other Bluetooth devices, networks and the devices on your WiFi. Trackers show here at once, with how long they have been near, before the 10 minutes that
+**Nearby** in the menu lists what MochiGuard can hear near you now: trackers, cameras, Flipper Zeros, skimmer parts, suspicious
+gadgets, other Bluetooth devices, networks and the devices on your WiFi. Trackers show here at once, with how long they have been near, before the 10 minutes that
 set off an alert. Tap a line to hunt it, allow it or learn about it. **Tools, Radar** shows the same things as dots: nearer the middle is a stronger signal. MochiGuard can't tell where a signal comes from, so only the distance means anything. A hollow dot is a tracker with its owner. Tap a dot to see that device and hunt it. Police body cameras (Axon) and DJI gear are listed as possible cameras
 and never alert.
 
@@ -133,7 +133,7 @@ that WiFi, and not for devices that use 5 GHz.
 - **Allow** marks a device as safe. It stops alerting, also after a restart. A Flipper Zero is remembered by its name as
   well as its address, so a stranger's Flipper with the same name is silenced too.
 - **Everything found is logged by itself,** so alerts have no Save button. MochiGuard points out the same harmless device again only
-  after it has been gone for a day. Trackers, skimmers and hacking gadgets are pointed out again after 6 hours. Attacks always alert.
+  after it has been gone for a day. A device in pairing mode or an unknown keyboard is pointed out again after 10 minutes. Trackers, skimmers and hacking gadgets are pointed out again after 6 hours. Attacks always alert.
 - **A device has one line in the log.** When it comes back, that line moves to the top with the time it was last heard and how often it came, such as x3. Every attack keeps its own line.
 - **Clear** on the Log page asks what to clear. **Log only** starts a fresh log. **Log and devices** also sets the counters on the home screen to zero, and they fill up again
   with what is really near you. Saved, allowed and blocked devices, points and badges stay, and MochiGuard stays on guard. A memory card keeps its own copy of the log.
@@ -149,7 +149,7 @@ that WiFi, and not for devices that use 5 GHz.
 
 ## Learn
 
-**Learn** in the menu, **Learn** on an alert, and the Heroes page of the portal explain 26 attacks and devices in plain words: what it is,
+**Learn** in the menu, **Learn** on an alert, and the Heroes page of the portal explain 28 attacks and devices in plain words: what it is,
 how it works, why it matters and how to stay safe. Each ends with one quiz question. All of it can be read from the start.
 
 ## Heroes
@@ -216,21 +216,45 @@ Every feature opens at once, and all three heroes can join. Heroes still grow as
 | WiFi deauth | A burst of forged disconnect messages | Rejoins using protected frames if the router offers them, and sticks to the real router |
 | Fake copy of your WiFi, cloned router | Your WiFi name or router address where it should not be | Never joins it |
 | WiFi password theft attempt | A fake copy of your WiFi while devices are being knocked off the real one | Never joins it, and rejoins the real one |
-| Trap hotspots, fake network floods, router floods, Pwnagotchi | Patterns in WiFi traffic | Warning only |
+| Trap hotspots, fake network floods, router floods | Patterns in WiFi traffic | Warning only |
+| Fake hotspots (evil portals, copies of anyone's network) | An open copy of a network that has a password, or a hobby chip that copies a network or calls itself free WiFi | Never joins it |
+| Forged channel changes and "be silent" messages | A network that keeps saying it moves but never does | As for a deauth |
+| Unknown Bluetooth keyboards (BadUSB over Bluetooth) | A keyboard close by that lets strangers pair, or a Flipper Zero posing as one at any distance | Fox hunt to find it |
+| Devices in pairing mode, phones included | They answer when MochiGuard asks who is open for pairing, or say so themselves | Fox hunt to find it |
 | Port scan, network sweep | A device trying many ports on MochiGuard, or looking up many devices | Ignores everything that device sends to MochiGuard |
 | Router impostor (ARP spoofing), rogue DHCP | A device claiming the router's address, or handing out network settings | Impostor messages are always ignored |
 | DHCP starvation | One burst of many invented devices asking for addresses | Warning only |
 | Name poisoning (Responder and similar) | MochiGuard asks for a made-up name every 3 minutes. Only an attacker answers | Ignores that device |
-| WiFi Pineapple, Marauder and O.MG tools | Their default names or maker address | Warning only |
+| Hacking tools | See [which tools it knows](#which-tools-it-knows) | Warning only |
 | New device on your WiFi | Not seen during learning | Ignores it |
 | Cameras | Camera maker, camera hotspot name, or open video port | Ignores it, if it is on your WiFi |
 | Flock cameras | Flock's own WiFi address range, and WiFi or Bluetooth names they are known to use | Warning only |
 | Camera glasses (Meta, Snap, Vuzix), GoPro and Insta360 cameras, Arlo, Hikvision, Yi, Axis and Verkada cameras | Bluetooth maker code or service | Fox hunt to find it |
 | AirTags, Find My tags, SmartTags, Tile, Chipolo, Pebblebee, Google tags | Stays near for 10 minutes and, when the tag says so, is away from its owner. A tag that changes its address keeps its time | Fox hunt to find it |
 | Card skimmers | Names of the Bluetooth modules commonly used in them | Fox hunt to find it |
-| Bluetooth pop-up floods, Flipper Zero | Many addresses that come and go within seconds, one device posing as many gadgets, and known names. Real gadgets that stay don't count | Warning only |
+| Bluetooth pop-up and name floods, Flipper Zero | Many addresses that come and go within seconds, one device posing as many gadgets, and known names. Real gadgets that stay don't count | Warning only |
+
+### Which tools it knows
+
+A tool that only listens, or that has been renamed and does nothing, can't be told apart from an ordinary gadget. When it attacks, the attack gives it away.
+
+| Tool | The tool itself | Its attacks |
+|---|---|---|
+| Flipper Zero | Yes, while its Bluetooth is on, or when it poses as a keyboard | Bluetooth floods, Bluetooth keyboard. With a WiFi board: see Marauder |
+| ESP32 Marauder | Only its update hotspot and its sign-in page under the standard name "PORTAL" | Deauth, fake networks, evil portal, channel change |
+| Pwnagotchi | Yes, it introduces itself over WiFi, unless its owner turned that off | Deauth |
+| Porkchop (M5 Cardputer) | Yes, when it sends its own beacons. Not in its listening modes | Deauth |
+| Evil-Cardputer, Evil-M5 | Only with a hotspot name that starts with Evil-M5 or Evil-Cardputer | Trap hotspot, evil portal, evil twin, name floods, Bluetooth keyboard, DHCP attacks on your WiFi |
+| Bruce, GhostESP, NEMO | Only their standard hotspots | Deauth, fake networks, evil portal, Bluetooth floods |
+| WiFi Pineapple | Its maker address or setup hotspot | Deauth, trap hotspot, evil twin |
+| ESP8266 Deauther, O.MG cable | Only their standard hotspots | Deauth, fake networks |
 
 ## What it cannot do
+
+- **It cannot see what a Bluetooth keyboard types,** or attacks on a connection that already exists. It sees the keyboard offering itself, before it connects.
+  A Flipper Zero on a USB cable makes no radio signal, so that is invisible too.
+- **A fake hotspot with a password** under someone else's network name looks like a second access point. Only copies of your own WiFi are always reported.
+- **Televisions, printers and whatever was already open for pairing when it started** don't set off the pairing alert.
 
 - **It cannot stop a deauth attack, or throw a device off your WiFi.** Only the router can. MochiGuard never transmits
   attacks or jamming, which is illegal in the UK and many other places. The **WiFi check-up** page says which router

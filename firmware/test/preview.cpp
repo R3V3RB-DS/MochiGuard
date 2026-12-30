@@ -58,7 +58,7 @@ int main(int argc, char** argv) {
       ui::list(s, "Saved devices", r, ui::listRows(s), "", "More", 1, 4); save(s, p + "list.png"); }
     { static const char* const d[] = {"Hunt it", "Allow", "Learn", "Back"};
       ui::menu(s, "Flipper Pixelongname", "Flipper Zero nearby, 5 min ago. 80:E1:26:00:12:34", d, 4); save(s, p + "detail.png");
-      ui::MenuRow r[8]; const char* n[] = {"Trackers", "Cameras", "Flipper Zeros", "Skimmer parts", "Hacking tools", "Other Bluetooth", "WiFi networks"};
+      ui::MenuRow r[8]; const char* n[] = {"Trackers", "Cameras", "Flipper Zeros", "Skimmer parts", "Suspicious gadgets", "Other Bluetooth", "WiFi networks"};
       const char* u[] = {"Near 4 min, alert at 10", "Nearest: GoPro camera", "Nearest: Flipper Bobbin", "None heard", "None heard", "Close by, plus 23 far", "Close by, plus 17 far"};
       for (int i = 0; i < 7; i++) { snprintf(r[i].left, 40, "%s", n[i]); snprintf(r[i].under, 48, "%s", u[i]); snprintf(r[i].right, 24, "%d", i == 3 || i == 4 ? 0 : i + 1); static const type::Icon ic[] = {type::Icon::Pin, type::Icon::Camera, type::Icon::Chip, type::Icon::CreditCard, type::Icon::Wrench, type::Icon::Bluetooth, type::Icon::Wifi}; r[i].icon = ic[i]; r[i].tone = i < 3 ? ui::Tone::Look : ui::Tone::Plain; }
       ui::list(s, "Nearby", r, std::min(7, ui::listRows(s)), "", ui::listRows(s) < 7 ? "More" : nullptr, 1, 2); save(s, p + "around.png");
@@ -75,7 +75,7 @@ static const char* const st[] = {"Baby Taro", "Toddler Boba", "Fox Scout", "Sky 
       static const uint32_t from[] = {0, 12, 35, 80, 130, 200, 300, 400, 600};
       for (int i = 0; i < 8; i++) { ui::heroCard(s, {st[i], i == 1 ? "Grew from 8 networks, 2 lessons" : "The shield is charged.", ls[i], 40 + i * 5, uint32_t(from[i] + (from[i + 1] - from[i]) * 2 / 5), i == 6 ? 0u : from[i + 1], un[i], {sk[i][0], sk[i][1], sk[i][2]}, best[i], ft[i], i > 3 && i < 7}); save(s, p + "hero" + std::to_string(i) + ".png"); }
       { static const char* const n[] = {"Every WiFi channel", "Bluetooth, trackers, skimmers", "Your home network", "Adding it all up"}; ui::sweeping(s, n, 4, 1, 45, ls[2], true); save(s, p + "sweep.png");
-        ui::MenuRow q[8]; const char* a[] = {"Cameras", "Your WiFi's locks", "Trackers", "Flipper Zeros", "Skimmer parts", "Hacking tools", "Attacks"}; const char* b[] = {"1 found", "Tip", "OK", "OK", "OK", "OK", "OK"};
+        ui::MenuRow q[8]; const char* a[] = {"Cameras", "Your WiFi's locks", "Trackers", "Flipper Zeros", "Skimmer parts", "Suspicious gadgets", "Attacks"}; const char* b[] = {"1 found", "Tip", "OK", "OK", "OK", "OK", "OK"};
         for (int i = 0; i < 7; i++) { snprintf(q[i].left, 40, "%s", a[i]); snprintf(q[i].right, 24, "%s", b[i]); snprintf(q[i].under, 48, "%s", i == 0 ? "Tap to hunt" : i == 1 ? "One thing to fix, tap" : i == 6 ? "None during the sweep" : i == 2 ? "1 near, nothing odd" : "Nothing unusual"); static const type::Icon ic[] = {type::Icon::Camera, type::Icon::Router, type::Icon::Pin, type::Icon::Chip, type::Icon::CreditCard, type::Icon::Wrench, type::Icon::ShieldAlert}; q[i].icon = ic[i]; q[i].tone = i < 2 ? ui::Tone::Look : ui::Tone::Good; }
         { ui::MenuRow l[8]; const char* w[] = {"Flipper Zero nearby", "WiFi knock-off attack", "Tracker staying near you", "New device on your WiFi", "Possible camera", "Bluetooth pop-up flood", "Port scan", "Fake copy of your WiFi"};
           for (int i = 0; i < 8; i++) { snprintf(l[i].left, 40, "%s", w[i]); snprintf(l[i].under, 48, "%d min ago", i * 7 + 2); l[i].right[0] = 0; if (!i || i == 3) snprintf(l[i].right, 24, i ? "x2" : "x12"); bool red = i == 1 || i == 2 || i == 5 || i == 6 || i == 7; l[i].icon = red ? type::Icon::ShieldAlert : type::Icon::Info; l[i].tone = red ? ui::Tone::Bad : ui::Tone::Look; }
@@ -106,7 +106,7 @@ static const char* const st[] = {"Baby Taro", "Toddler Boba", "Fox Scout", "Sky 
       { const Lesson& l = lesson(Topic::EvilTwin); ui::lesson(s, l.title, kPartNames[0], l.part[0], 1, 4, "Next"); save(s, p + "lesson.png"); ui::quiz(s, l.question, l.answer); save(s, p + "quiz.png"); }
       { const Lesson& l = lesson(Topic::Trackers); ui::lesson(s, l.title, kPartNames[3], l.part[3], 4, 4, "Quiz"); save(s, p + "lesson4.png"); }
       { ui::Blip b[40]; for (int i = 0; i < 40; i++) b[i] = {float(i) * 1.7f, int8_t(-45 - (i * 13) % 50), uint8_t(i < 6 ? i : 5 + (i & 1)), uint8_t(i == 0), 0};
-        static const uint32_t c[] = {0xFF5A4Au, 0xFFC93Cu, 0xFF8A1Eu, 0xFF6FCFu, 0xE06BFFu, 0x4FC3FFu, 0x6F958Eu}; static const char* const n[] = {"Trackers", "Cameras", "Flippers", "Skimmers", "Hack tools", "Bluetooth", "WiFi"};
+        static const uint32_t c[] = {0xFF5A4Au, 0xFFC93Cu, 0xFF8A1Eu, 0xFF6FCFu, 0xE06BFFu, 0x4FC3FFu, 0x6F958Eu}; static const char* const n[] = {"Trackers", "Cameras", "Flippers", "Skimmers", "Suspicious", "Bluetooth", "WiFi"};
         ui::radar(s, b, 40, n, c, 7, 5.6f, true); ui::radarDone(); save(s, p + "radar.png"); } }
     ui::connect(s, PRODUCT_NAME "-4F1A", "kx7mpt4hqz", false, "Tap to close");
     save(s, p + "controls.png");
@@ -114,6 +114,9 @@ static const char* const st[] = {"Baby Taro", "Toddler Boba", "Fox Scout", "Sky 
     save(s, p + "deauth.png");
     ui::alert(s, make(Threat::PortScan, Source::Lan, "192.168.1.57 tried 8 ports in a minute", 0, 0), "", look(2, 0, 0, 0));
     save(s, p + "portscan.png");
+    ui::alert(s, make(Threat::FakeKeyboard, Source::Ble, "Flipper posing as keyboard \"Control Bobbin\"", -52, 0), "", look(2, 0, 0, 0)); save(s, p + "keyboard.png");
+    ui::alert(s, make(Threat::PairingMode, Source::Classic, "Pixel 8 is open for pairing", -61, 0), "", look(2, 0, 0, 0)); save(s, p + "pairing.png");
+    ui::alert(s, make(Threat::FakeHotspot, Source::Wifi, "Copies \"TheSmiths\" without its password", -61, 1), "", look(2, 0, 0, 0)); save(s, p + "hotspot.png");
     ui::alert(s, make(Threat::Tracker, Source::Ble, "AirTag, near for 10 minutes", -61, 0), "", look(2, 0, 0, 0));
     save(s, p + "tracker.png");
     ui::alert(s, make(Threat::EvilTwin, Source::Wifi, "Uses your WiFi name with no password", -48, 1), "HomeNetwork", look(2, 0, 0, 0));

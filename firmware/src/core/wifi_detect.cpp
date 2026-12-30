@@ -3,6 +3,7 @@
 #include <initializer_list>
 
 #include "camera_match.h"
+#include "gadget.h"
 
 namespace mc {
 
@@ -33,6 +34,24 @@ static void parseRsn(const uint8_t* p, size_t len, Security& s) {
   uint16_t caps = le16(p + i);
   s.pmfRequired = caps & 0x40;
   s.pmfCapable = caps & 0x80;
+}
+
+// Pwnagotchis introduce themselves to each other with a few lines of JSON.
+static const char* within(const uint8_t* d, size_t n, const char* what) {
+  size_t w = strlen(what);
+  for (size_t i = 0; i + w <= n; i++) if (!memcmp(d + i, what, w)) return reinterpret_cast<const char*>(d + i + w);
+  return nullptr;
+}
+static void readGrid(const uint8_t* d, size_t n, MgmtFrame& f) {
+  if (!within(d, n, "\"pwnd_") && !within(d, n, "\"grid_version\"") && !within(d, n, "\"pal\"")) return;
+  f.mark = Mark::Pwnagotchi;
+  const char* at = within(d, n, "\"name\":");
+  const char* end = reinterpret_cast<const char*>(d + n);
+  while (at && at < end && *at == ' ') at++;
+  if (!at || at >= end || *at++ != '"') return;
+  size_t len = 0;
+  while (at + len < end && at[len] != '"' && len < 20) len++;
+  cleanText(f.ssid, sizeof(f.ssid), reinterpret_cast<const uint8_t*>(at), len);
 }
 
 bool parseMgmt(const uint8_t* p, size_t len, int8_t rssi, uint8_t channel, MgmtFrame& f) {
@@ -76,6 +95,10 @@ bool parseMgmt(const uint8_t* p, size_t len, int8_t rssi, uint8_t channel, MgmtF
     if (id == 0 && l <= 32) cleanText(f.ssid, sizeof(f.ssid), d, l);
     else if (id == 3 && l == 1) f.apChannel = d[0];
     else if (id == 48) parseRsn(d, l, f.sec);
+    else if (id == 37 && l == 3) f.moving = d[2];
+    else if (id == 40 && l == 6) f.hush = le16(d + 2) >= 500;  // half a second or more, over and over
+    else if (id == 222) readGrid(d, l, f);
+    else if (id == 221 && l >= 4 && d[0] == 'P' && d[1] == 'R' && d[2] == 'K') f.mark = Mark::Porkchop;
     else if (id == 221 && l >= 4 && d[0] == 0x00 && d[1] == 0x50 && d[2] == 0xF2) {
       if (d[3] == 1) f.sec.wpa = true;
       if (d[3] == 4) f.sec.wps = true;
@@ -181,15 +204,24 @@ bool WifiDetector::bloomAdd(const Mac& m, uint32_t now) {
 }
 
 void WifiDetector::onBeacon(const MgmtFrame& f, uint32_t now) {
+  static const uint8_t kPwn[6] = {0xDE, 0xAD, 0xBE, 0xEF, 0xDE, 0xAD};
+  bool grid = f.mark == Mark::Pwnagotchi || !memcmp(f.sa.b, kPwn, 6);
   bool isNew;
   ApRecord& a = record(f.bssid, now, isNew);
+  if (isNew) a.firstSeen = now;
   a.lastSeen = now;
   a.hidden = false;
   a.rssi = f.rssi;
   a.strength.hear(f.rssi, 4);
   a.channel = f.apChannel ? f.apChannel : f.rxChannel;
   a.sec = f.sec;
-  if (f.ssid[0]) memcpy(a.ssid, f.ssid, sizeof(a.ssid));
+  if (grid) {  // it is no access point, so nothing below applies
+    a.told = true;
+    // Under the address that a fox hunt can follow.
+    emit(Threat::Pwnagotchi, f.bssid, f, "Announced itself over WiFi");
+    return;
+  }
+  if (f.ssid[0] && strcmp(a.ssid, f.ssid)) { a.fake = false; a.copyHits = 0; a.told = false; memcpy(a.ssid, f.ssid, sizeof(a.ssid)); }
 
   if (isNew && (flockWifi(f.bssid, f.ssid) || cameraSsid(f.ssid))) {
     char d[72];
@@ -197,15 +229,24 @@ void WifiDetector::onBeacon(const MgmtFrame& f, uint32_t now) {
     emit(Threat::Camera, f.bssid, f, d);
   }
 
-  const char* tool = isNew ? attackTool(f.bssid, f.ssid) : nullptr;
+  const char* tool = a.told ? nullptr : f.mark == Mark::Porkchop ? "Porkchop" : attackTool(f.bssid, f.ssid, !f.sec.locked());
   if (tool) {
+    a.told = true;
     char d[72];
     snprintf(d, sizeof(d), "Looks like a %s, \"%s\"", tool, f.ssid);
     emit(Threat::HackGadget, f.bssid, f, d);
   }
 
-  static const uint8_t kPwn[6] = {0xDE, 0xAD, 0xBE, 0xEF, 0xDE, 0xAD};
-  if (memcmp(f.sa.b, kPwn, 6) == 0) emit(Threat::Pwnagotchi, f.sa, f, "Announced itself over WiFi");
+  // "We are moving to another channel" makes devices leave. A router counts down and goes. A forger keeps saying it.
+  if (f.hush || (f.moving >= 0 && f.moving >= a.movingWas && a.movingWas >= 0)) {
+    if (now - a.shoveSince > 10000) { a.shoveSince = now; a.shoves = 0; }
+    static const uint8_t kShoves[] = {50, 25, 15};
+    if (++a.shoves >= (roaming_ ? kShoves[int(sens_)] / 2 : kShoves[int(sens_)])) {
+      a.shoves = 0;
+      emit(isHome(f.bssid) ? Threat::Deauth : Threat::DeauthNearby, f.bssid, f, f.hush ? "Forged messages that silence a network" : "Forged messages about a channel change");
+    }
+  }
+  a.movingWas = f.moving;
 
   // A burst of brand new addresses is a fake network flood.
   if (bloomAdd(f.bssid, now)) {
@@ -223,14 +264,15 @@ void WifiDetector::onBeacon(const MgmtFrame& f, uint32_t now) {
   // different address for each name.
   if (f.ssid[0]) {
     uint32_t h = fnv1a(f.ssid, strlen(f.ssid));
-    if (now - a.hashSince > 60000) { a.hashes = 0; a.hashSince = now; }
+    // A tool that tries one name after another may take a while over each.
+    if (now - a.hashSince > 180000) { a.hashes = 0; a.hashSince = now; }
     bool known = false;
     for (int i = 0; i < a.hashes; i++) known |= a.ssidHash[i] == h;
     if (!known && a.hashes < 3) {
       a.ssidHash[a.hashes++] = h;
       if (a.hashes == 3) {
         char d[72];
-        snprintf(d, sizeof(d), "Used 3 names in a minute, last \"%s\"", f.ssid);
+        snprintf(d, sizeof(d), "Used 3 names in 3 minutes, last \"%s\"", f.ssid);
         emit(Threat::Karma, f.bssid, f, d);
       }
     }
@@ -258,6 +300,8 @@ void WifiDetector::onBeacon(const MgmtFrame& f, uint32_t now) {
     }
   }
 
+  judge(a, f, now);
+
   if (!homeSsid_[0] || strcmp(f.ssid, homeSsid_) != 0 || isHome(f.bssid)) return;
   bool secured = f.sec.privacy || f.sec.rsn || f.sec.wpa;
   if (learning_ && (roaming_ || secured == homeSecured_)) {
@@ -271,6 +315,36 @@ void WifiDetector::onBeacon(const MgmtFrame& f, uint32_t now) {
     emit(Threat::EvilTwin, f.bssid, f,
          homeSecured_ && !secured ? "Uses your WiFi name with no password" : "Unknown access point with your WiFi name");
   }
+}
+
+// Traps for anyone, not just for your own network. A trap has no password, so that people get in and see its fake sign-in page.
+void WifiDetector::judge(ApRecord& a, const MgmtFrame& f, uint32_t now) {
+  if (a.fake || a.told || !f.ssid[0] || f.sec.locked() || isHome(f.bssid) || (homeSsid_[0] && !strcmp(f.ssid, homeSsid_))) return;
+  // Phones and new routers come with these names, so two alike mean nothing.
+  static const char* const kCommon[] = {"AndroidAP", "iPhone", "Galaxy", "DIRECT-", "NETGEAR", "linksys", "dlink", "default", "TP-LINK", "TP-Link", "Guest", "HUAWEI", "ESP", "setup"};
+  bool common = false;
+  for (const char* c : kCommon) common |= !strncmp(f.ssid, c, strlen(c));
+  bool chip = hobbyChip(f.bssid), copy = false, lockedCopy = false;
+  const char* maker = brandOf(f.bssid);
+  for (const ApRecord& o : aps_) {
+    if (common || &o == &a || !o.used || o.fake || now - o.lastSeen > 600000 || strcmp(o.ssid, f.ssid)) continue;
+    const char* other = brandOf(o.bssid);
+    // Offices have one name on many access points, some with and some without a password. Those come from one maker.
+    bool related = !memcmp(o.bssid.b + 1, f.bssid.b + 1, 2) || (maker && other && !strcmp(maker, other));
+    if (related) { copy = false; lockedCopy = false; break; }
+    if (chip) { copy = true; lockedCopy |= o.sec.locked(); }
+    // Without that chip to go by, it has to turn up later than the network it copies.
+    else if (o.sec.locked() && a.firstSeen - o.firstSeen > 120000 && a.firstSeen - o.firstSeen < 0x80000000u) copy = lockedCopy = true;
+  }
+  bool bait = chip && publicName(f.ssid);
+  if (!copy && !bait) { a.copyHits = 0; return; }
+  if (++a.copyHits < 5) return;
+  a.fake = true;
+  char d[72];
+  if (lockedCopy) snprintf(d, sizeof(d), "Copies \"%.32s\" without its password", f.ssid);
+  else if (copy) snprintf(d, sizeof(d), "A pocket gadget copies \"%.32s\"", f.ssid);
+  else snprintf(d, sizeof(d), "A pocket gadget calls itself \"%.32s\"", f.ssid);
+  emit(Threat::FakeHotspot, f.bssid, f, d);
 }
 
 void WifiDetector::onJoin(const MgmtFrame& f, uint32_t now) {

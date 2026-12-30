@@ -181,7 +181,7 @@ void tick() {
     naming = true; namingSince = now;
     send(hciAskName(m));
   } else if (int32_t(now - nextInquiry) >= 0) {
-    nextInquiry = now + (focused ? 15000 : 90000);
+    nextInquiry = now + (focused ? 15000 : 45000);
     inquiring = true; inquirySince = now;
     send(hciInquiry(4));
   }

@@ -1,6 +1,7 @@
 #include "camera_match.h"
 
 #include "camera_ouis.h"
+#include "gadget.h"
 
 namespace mc {
 
@@ -39,10 +40,36 @@ bool flockWifi(const Mac& m, const char* s) {
   return m.oui() == 0xB41E52 || (startsWithNoCase(s, "FLOCK-") && allOf(s + 6, 6, true)) ||
          !strcmp(s, "test_flck") || !strcmp(s, "Flock Camera net.") || !strcmp(s, "FS Ext Battery");
 }
-const char* attackTool(const Mac& m, const char* s) {
+bool hobbyChip(const Mac& m) {
+  Mac real = m;
+  real.b[0] &= uint8_t(~2);  // the ESP8266 sets this bit for its own hotspot
+  const char* b = brandOf(real);
+  return b && !strncmp(b, "ESP32", 5);
+}
+
+static bool hasNoCase(const char* s, const char* what) {
+  for (; *s; s++) if (startsWithNoCase(s, what)) return true;
+  return false;
+}
+bool publicName(const char* s) {
+  static const char* const kWords[] = {"FREE WIFI", "FREE WI-FI", "FREEWIFI", "FREE_WIFI", "FREE-WIFI", "FREE INTERNET", "PUBLIC WIFI", "PUBLIC WI-FI", "GUEST WIFI", "GUEST WI-FI",
+    "WIFI FREE", "OPEN WIFI", "AIRPORT", "STARBUCKS", "MCDONALD", "COSTA COFFEE", "HOTEL", "WIFI GUEST"};
+  for (const char* w : kWords) if (hasNoCase(s, w)) return true;
+  return false;
+}
+
+const char* attackTool(const Mac& m, const char* s, bool open) {
+  static const uint8_t kGrid[2][6] = {{0xDE, 0xAD, 0xBE, 0xEF, 0xDE, 0xAD}, {0xA1, 0x00, 0x64, 0xE6, 0x0B, 0x8B}};  // the same for all of them
+  if (!memcmp(m.b, kGrid[0], 6) || !memcmp(m.b, kGrid[1], 6)) return "Pwnagotchi";
   if (m.oui() == 0x001337 || (!strncmp(s, "Pineapple_", 10) && allOf(s + 10, 4, true))) return "WiFi Pineapple";
   if (!strcmp(s, "pwned")) return "ESP8266 Deauther";
   if (!strcmp(s, "MarauderOTA")) return "ESP32 Marauder";
+  if (!strcmp(s, "PORTAL") && open && hobbyChip(m)) return "Marauder fake sign-in page";
+  if (!strcmp(s, "USSID FATHERSHIP")) return "Porkchop";
+  if (!strcmp(s, "BruceNet")) return "Bruce";
+  if (!strcmp(s, "GhostNet")) return "GhostESP";
+  if (!strcmp(s, "Nemo Free WiFi")) return "NEMO fake sign-in page";
+  if (startsWithNoCase(s, "EVIL-M5") || startsWithNoCase(s, "EVIL-CARDPUTER")) return "Evil-M5 or Evil-Cardputer";
   if (!strcmp(s, "O.MG")) return "O.MG cable";
   return nullptr;
 }

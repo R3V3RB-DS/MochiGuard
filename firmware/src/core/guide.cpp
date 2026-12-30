@@ -188,6 +188,20 @@ static const Lesson kLessons[] = {
     "Do not type your WiFi password anywhere until the alert stops. If someone already did, change it on the router straight away."},
    "Someone typed the password into a fake page. What now?", {"Hope for the best", "Change it on the router", "Type it again"}, 1,
    "Once it is changed, the stolen one is useless."},
+  {"Bluetooth keyboard trick", true,
+   {"A hacking gadget, such as a Flipper Zero, pretends to be a wireless keyboard. It is also called a BadUSB or keystroke attack.",
+    "It asks a computer or phone to pair. Once someone says yes, it types commands far faster than any person could.",
+    "It can do anything you could do at the keyboard: open programs, download things or change settings.",
+    "Refuse pairing requests you did not start. Lock your screen when you walk away. Remove keyboards you do not know from the Bluetooth list."},
+   "Your PC says an unknown keyboard wants to pair. What now?", {"Say yes and see", "Say no", "Turn the screen off"}, 1,
+   "It can't type anything until someone lets it in. So say no."},
+  {"Pairing mode", false,
+   {"Pairing mode is when a device tells everyone nearby: I am here, connect to me! Phones do it while their Bluetooth page is open.",
+    PRODUCT_NAME " asks now and then who is open for pairing, and listens for gadgets that say so themselves.",
+    "It is normal when someone connects new headphones. But an open device is easier to trick, and attackers also use this moment.",
+    "Close the Bluetooth page when you are done. Check that both screens show the same number before you say yes."},
+   "Someone's headphones are in pairing mode. Is that an attack?", {"Yes, always", "Run away", "Usually not"}, 2,
+   "Most of the time somebody is just connecting them. It is still good to know about."},
 };
 static_assert(sizeof(kLessons) / sizeof(kLessons[0]) == size_t(Topic::Count), "one lesson per topic");
 static_assert(size_t(Topic::Count) <= 32, "one bit each");
@@ -199,7 +213,7 @@ Topic topicOf(Threat t) {
     Topic::Deauth, Topic::DeauthNearby, Topic::EvilTwin, Topic::ClonedAp, Topic::Karma, Topic::BeaconFlood, Topic::AuthFlood,
     Topic::Pwnagotchi, Topic::PortScan, Topic::NetSweep, Topic::ArpSpoof, Topic::RogueDhcp, Topic::NewDevice, Topic::Cameras,
     Topic::Trackers, Topic::Skimmer, Topic::BleSpam, Topic::Flipper, Topic::Count, Topic::Tools, Topic::DhcpStarve,
-    Topic::NamePoison, Topic::WifiTheft};
+    Topic::NamePoison, Topic::WifiTheft, Topic::EvilTwin, Topic::Keyboard, Topic::Pairing};
   static_assert(sizeof(of) / sizeof(of[0]) == size_t(Threat::Count), "every threat is listed");
   return t < Threat::Count ? of[size_t(t)] : Topic::Count;
 }

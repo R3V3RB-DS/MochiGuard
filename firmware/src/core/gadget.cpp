@@ -148,7 +148,7 @@ Gadget gadgetFromClass(uint32_t cod) {
     case 1: return Gadget::Computer;
     case 2: return Gadget::Phone;
     case 4: return minor == 1 || minor == 2 || minor == 6 ? Gadget::Headphones : minor == 5 || minor == 7 || minor == 10 ? Gadget::Speaker : minor == 8 ? Gadget::Vehicle : minor == 9 || minor == 14 || minor == 15 ? Gadget::Tv : Gadget::Audio;
-    case 5: return minor >> 4 == 1 ? Gadget::Keyboard : minor >> 4 == 2 ? Gadget::Mouse : (minor & 15) == 1 || (minor & 15) == 2 ? Gadget::Gamepad : (minor & 15) == 3 ? Gadget::Remote : Gadget::Accessory;
+    case 5: return minor >> 4 & 1 ? Gadget::Keyboard : minor >> 4 == 2 ? Gadget::Mouse : (minor & 15) == 1 || (minor & 15) == 2 ? Gadget::Gamepad : (minor & 15) == 3 ? Gadget::Remote : Gadget::Accessory;
     case 6: return minor & 32 ? Gadget::Printer : minor & 4 ? Gadget::Tv : Gadget::None;
     case 7: return minor == 1 ? Gadget::Watch : minor == 5 ? Gadget::Glasses : Gadget::None;
     case 9: return minor == 3 ? Gadget::Scale : Gadget::Health;

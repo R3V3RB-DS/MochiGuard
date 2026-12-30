@@ -81,7 +81,7 @@ static BleKind makerKind(uint16_t id) {
 
 BleInfo parseAdv(const uint8_t* a, size_t len) {
   BleInfo r;
-  uint16_t offer = 0;
+  uint16_t offer = 0, looks = 0;
   size_t i = 0;
   while (i + 1 < len) {
     uint8_t l = a[i];
@@ -92,6 +92,11 @@ BleInfo parseAdv(const uint8_t* a, size_t len) {
     i += 1 + size_t(l);
     uint16_t id = n >= 2 ? uint16_t(d[0] | d[1] << 8) : 0;
     readClues(type, d, n, r.clues);
+    if (type == 0x01 && n) { r.open = d[0] & 3; r.pairing |= d[0] & 1; }  // the lowest bit is only on for a short while, after someone asked for it
+    if (type == 0x19 && n >= 2) looks = id;
+    if (type == 0x02 || type == 0x03) for (size_t k = 0; k + 1 < n; k += 2) r.inputs |= d[k] == 0x12 && d[k + 1] == 0x18;
+    // Messages that make a phone or PC offer to connect. A gadget sends these ones only while it is in pairing mode.
+    r.pairing |= (type == 0x16 && id == 0xFE2C && n == 5) || (type == 0xFF && ((id == 0x0006 && n >= 3 && d[2] == 0x03) || (id == 0x004C && n >= 5 && d[2] == 0x07 && d[3] == 0x19 && d[4] == 0x07)));
     // Apple's first seven bytes name the gadget. What follows changes with its battery and lid.
     if (type == 0xFF || (type == 0x16 && id == 0xFE2C)) offer = uint16_t(fnv1a(d, n < (id == 0x004C ? 7u : 14u) ? n : id == 0x004C ? 7u : 14u) | 1);
     if ((type == 0x08 || type == 0x09) && n) {
@@ -159,6 +164,8 @@ BleInfo parseAdv(const uint8_t* a, size_t len) {
     else if (skimmerName(r.name)) r.kind = BleKind::SkimmerModule;
     else if (flockBluetoothName(r.name)) r.kind = BleKind::FlockGear;
   }
+  r.keyboard = looks == 0x03C1;
+  r.inputs = r.keyboard || (r.inputs && (!looks || looks == 0x03C0));
   if (r.kind == BleKind::PopUp) r.popUp = true;
   if (r.popUp) r.offer = offer;
   return r;
@@ -247,6 +254,34 @@ void BleDetector::recognise(BleRecord& fresh, uint32_t now) {
   if (old && found == 1) fresh.since = old->since;
 }
 
+// The first bytes of a Flipper Zero's address. They stay the same when it poses as a keyboard.
+static bool flipperMade(const Mac& m) { return m.oui() == 0x80E126 || m.oui() == 0x0CFA22; }
+
+// Two things that are normal most of the time, but are also how an attack over Bluetooth begins.
+void BleDetector::suspect(BleRecord& r, bool keyboard, uint32_t now) {
+  char d[72], what[40];
+  bool flipper = r.kind == BleKind::Flipper || (flipperMade(r.mac) && !r.privateAddress);
+  // A keyboard that already belongs to someone calls only for its own computer. One that lets strangers in is the risk.
+  if (!r.typed && r.open && (keyboard || (r.inputs && (flipper || (r.hits >= 3 && r.clues.what <= Gadget::Accessory)))) && (flipper || !r.strength.far())) {
+    r.typed = true;
+    if (r.name[0]) snprintf(d, sizeof(d), "%s \"%s\"", flipper ? "Flipper posing as keyboard" : "Calls itself", r.name);
+    else snprintf(d, sizeof(d), "%s", flipper ? "Flipper Zero posing as a keyboard" : "It gives no name");
+    emit(Threat::FakeKeyboard, r, d);
+  }
+  if (r.typed || r.pairTold || r.notable() || !r.pairing(now) || r.strength.far()) return;
+  if (r.source == Source::Classic) {
+    // Televisions and printers are open all day. So is whatever was already open when MochiGuard started.
+    if (r.clues.what == Gadget::Tv || r.clues.what == Gadget::Printer || now - startedAt_ < 150000) { r.pairTold = true; return; }
+    if (!r.name[0] && r.hits < 2) return;  // its name may follow in a moment
+  } else if (r.pairHits < 4 || now - r.firstSeen < 4000 || r.offers > 1 || popups_.count(now, 10000) > 8) return;  // a flood is told in its own way
+  if (pairToldAt_ && now - pairToldAt_ < 20000) return;
+  pairToldAt_ = now ? now : 1;
+  r.pairTold = true;
+  bleTitle(r, what, sizeof(what));
+  snprintf(d, sizeof(d), "%s is open for pairing", what[0] ? what : "Unnamed device");
+  emit(Threat::PairingMode, r, d);
+}
+
 void BleDetector::onAdv(const Mac& mac, const uint8_t* adv, size_t len, int8_t rssi, uint32_t now, bool privateAddress) {
   BleInfo info = parseAdv(adv, len);
   BleRecord& r = record(mac, now);
@@ -281,14 +316,38 @@ void BleDetector::onAdv(const Mac& mac, const uint8_t* adv, size_t len, int8_t r
     r.offer = info.offer;
     if (r.offers >= kOffers[int(sens_)]) { flood("One device posing as %d others", r.offers); r.offers = 0; r.offersSince = now; }
   }
-  if (now - r.lastSeen > 60000) r.strength = Strength();
+  if (!started_) { started_ = true; startedAt_ = now; }
+  if (now - r.lastSeen > 60000) { r.strength = Strength(); r.typed = r.pairTold = false; r.pairHits = 0; }
+  if (info.pairing) { r.pairingAt = now ? now : 1; if (r.pairHits < 255) r.pairHits++; }
+  r.open |= info.open;
+  r.inputs |= info.inputs;
   r.source = Source::Ble;
   r.lastSeen = now;
   r.hidden = false;
   r.rssi = rssi;
   r.strength.hear(rssi);
   if (r.hits < 0xFFFF) r.hits++;
-  if (info.name[0]) memcpy(r.name, info.name, sizeof(r.name));
+  if (info.name[0]) {
+    // Some tools fill the Bluetooth list of every phone with made-up names. One way is a new name each time from one address.
+    // Real gadgets have a short and a long name at most.
+    uint32_t h = fnv1a(info.name, strlen(info.name));
+    if (now - r.renamesSince > 10000) { r.renamesSince = now; r.renames = 0; }
+    if (h != r.nameHash[0] && h != r.nameHash[1]) { if (r.nameHash[0]) r.renames++; r.nameHash[1] = r.nameHash[0]; r.nameHash[0] = h; }
+    int n = 0;
+    // The other way is a new address with each name.
+    static const int kNames[] = {36, 28, 20};
+    uint32_t id = fnv1a(mac.b, 6);
+    if (now - r.firstSeen > 3000) names_.remove(id); else if (privateAddress && now - listeningSince_ > 60000) n = names_.add(id, now, 10000);
+    if (r.renames >= 8 || n >= kNames[int(sens_)]) {
+      BleRecord fake;
+      fake.rssi = rssi;
+      snprintf(d, sizeof(d), r.renames >= 8 ? "One device with %d names in 10 seconds" : "%d made-up names in 10 seconds", r.renames >= 8 ? r.renames : n);
+      emit(Threat::BleSpam, fake, d);
+      r.renames = 0;
+      names_.clear();
+    }
+    memcpy(r.name, info.name, sizeof(r.name));
+  }
   r.privateAddress = privateAddress;
   if (info.clues.what > r.clues.what) r.clues.what = info.clues.what;
   if (info.clues.maker != kNoMaker) r.clues.maker = info.clues.maker;
@@ -301,6 +360,7 @@ void BleDetector::onAdv(const Mac& mac, const uint8_t* adv, size_t len, int8_t r
     if (first && isTracker(r.kind) && r.hits == 1) follow(r, now);
   }
   if (r.hits == 3 && r.changing() && !r.notable()) recognise(r, now);
+  suspect(r, info.keyboard, now);
 
   if (r.reported) return;
   if (worthWatching(r.kind)) {
@@ -329,6 +389,9 @@ void BleDetector::onAdv(const Mac& mac, const uint8_t* adv, size_t len, int8_t r
 void BleDetector::onClassic(const Mac& mac, const char* name, int8_t rssi, uint32_t now, uint32_t deviceClass) {
   BleRecord& r = record(mac, now);
   if (now - r.lastSeen > 300000) { r.firstSeen = r.since = now; r.hits = 0; r.reported = false; }
+  if (!started_) { started_ = true; startedAt_ = now; }
+  if (now - r.lastSeen > 150000) { r.typed = r.pairTold = false; r.strength = Strength(); }
+  if (deviceClass) { r.pairingAt = now ? now : 1; r.open = true; }  // it only answers strangers while it is open for pairing
   r.source = Source::Classic;
   r.lastSeen = now;
   r.hidden = false;
@@ -345,6 +408,7 @@ void BleDetector::onClassic(const Mac& mac, const char* name, int8_t rssi, uint3
       emit(Threat::Skimmer, r, d);
     }
   }
+  suspect(r, r.clues.what == Gadget::Keyboard, now);
 }
 
 }  // namespace mc

@@ -42,7 +42,7 @@ static const ThreatInfo kInfo[] = {
   {"auth_flood", "Router flood attack", true, ActSnooze,
    "A burst of fake devices is hitting your router to overload it."},
   {"pwnagotchi", "Password-capture gadget", true, kDevice,
-   "A Pwnagotchi is nearby. It records WiFi handshakes to guess passwords. A long WiFi password defeats it."},
+   "A Pwnagotchi, or a tool posing as one, is nearby. It records WiFi handshakes to guess passwords. A long WiFi password defeats it."},
   {"port_scan", "Port scan", true, kLan,
    "A device on your WiFi is probing " PRODUCT_NAME " for open ports."},
   {"net_sweep", "Network sweep", true, kLan,
@@ -73,6 +73,12 @@ static const ThreatInfo kInfo[] = {
    "A device answered for a computer that does not exist. Attackers do this to collect Windows passwords."},
   {"wifi_theft", "WiFi password theft attempt", true, ActBlock | ActSnooze | ActHunt,
    "Someone is knocking devices off your WiFi while showing a fake copy of it. Do not type your WiFi password anywhere until this stops."},
+  {"fake_hotspot", "Possible fake hotspot", false, kDevice,
+   "This open hotspot may be a trap that asks for passwords on a fake sign-in page. Do not join it, or type anything into it."},
+  {"fake_keyboard", "Unknown Bluetooth keyboard", true, kDevice,
+   "It could type commands into a computer. Refuse its pairing request. If it is yours, allow it."},
+  {"pairing_mode", "Device in pairing mode", false, kDevice | ActSnooze,
+   "A device nearby is open for pairing. Usually someone is just connecting a gadget. Say no to any pairing request you did not start."},
 };
 static_assert(sizeof(kInfo) / sizeof(kInfo[0]) == size_t(Threat::Count), "one row per threat");
 
@@ -83,7 +89,8 @@ const ThreatInfo& threatInfo(Threat t) {
 
 bool onlyPresence(Threat t) {
   return t == Threat::Flipper || t == Threat::NewDevice || t == Threat::Camera || t == Threat::Tracker ||
-         t == Threat::Skimmer || t == Threat::Pwnagotchi || t == Threat::HackGadget || t == Threat::Returned;
+         t == Threat::Skimmer || t == Threat::Pwnagotchi || t == Threat::HackGadget || t == Threat::Returned || t == Threat::FakeHotspot ||
+         t == Threat::FakeKeyboard || t == Threat::PairingMode;
 }
 
 uint8_t actionsFor(const Event& e) {

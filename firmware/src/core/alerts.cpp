@@ -37,7 +37,9 @@ void AlertCenter::report(const Event& e) {
     if (Known* k = knownFor(key)) {
       bool serious = threatInfo(e.threat).critical;
       uint32_t gone = now_ - k->heard;
-      if (gone < (serious ? kAgainMs : kDayMs)) {
+      // These two are about what a device does right now, so tell it again soon.
+      bool acting = e.threat == Threat::FakeKeyboard || e.threat == Threat::PairingMode;
+      if (gone < (acting ? kSoonMs : serious ? kAgainMs : kDayMs)) {
         // Still written in the log when it comes back after a while.
         if (gone > 1800000 && !serious) journal_.add(e, stamp()); else journal_.heard(e.threat, e.mac, e.name, stamp());
         if (!serious) k->heard = now_;

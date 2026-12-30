@@ -490,8 +490,8 @@ static void followNetwork(uint32_t now) {
 static uint32_t deviceId(const Mac& m) { return fnv1a(m.b, 6); }
 
 // Heroes grow on whatever detection already found. Nothing here affects alerts.
-static Threat threatOf(around::Group g) {
-  return g == around::Trackers ? Threat::Tracker : g == around::Cameras ? Threat::Camera : g == around::Flippers ? Threat::Flipper
+static Threat threatOf(around::Group g, Topic t = Topic::Count) {
+  return t == Topic::Keyboard ? Threat::FakeKeyboard : g == around::Trackers ? Threat::Tracker : g == around::Cameras ? Threat::Camera : g == around::Flippers ? Threat::Flipper
          : g == around::Skimmers ? Threat::Skimmer : g == around::Tools ? Threat::HackGadget : Threat::Count;
 }
 
@@ -505,6 +505,7 @@ static void feedTeam(uint32_t now) {
     static const Find kinds[] = {Find::Tracker, Find::Camera, Find::Flipper, Find::Skimmer, Find::Tool, Find::Count, Find::Network};
     if (i.group >= around::OnWifi) return;
     Find f = kinds[i.group];
+    if (i.topic == Topic::Keyboard) f = Find::Count;  // it may be anyone's own keyboard
     if (f != Find::Count) app.team.find(f, deviceId(i.mac), millis());
     app.team.meet(i.topic);
   }, nullptr, true);
@@ -513,7 +514,12 @@ static void feedTeam(uint32_t now) {
   if (int32_t(now - nextHeard) >= 0) {
     nextHeard = now + 20000;
     around::each([](const around::Item& i, void*) {
-      if (threatOf(i.group) != Threat::Count && i.ago < 20000) app.journal.heard(threatOf(i.group), i.mac, i.name, clockNow() ? clockNow() : millis() / 1000 + 1);
+      if ((threatOf(i.group) == Threat::Count && !i.pairing) || i.ago >= 20000) return;
+      uint32_t at = clockNow() ? clockNow() : millis() / 1000 + 1;
+      if (i.pairing) app.journal.heard(Threat::PairingMode, i.mac, i.name, at);
+      if (threatOf(i.group) == Threat::Count) return;
+      app.journal.heard(threatOf(i.group, i.topic), i.mac, i.name, at);
+      if (i.group == around::Tools) for (Threat t : {Threat::FakeHotspot, Threat::Pwnagotchi}) app.journal.heard(t, i.mac, i.name, at);
     }, nullptr, true);
   }
   // Things in the saved log were met too.
@@ -781,7 +787,7 @@ static void fillRows(ui::MenuRow* rows, int fit) {
       const around::Item& it = found[i - pageStart];
       it.mac.str(mac);
       p.mac = p.ev.mac = it.mac; p.ev.source = it.source; p.ev.rssi = it.rssi; p.ev.channel = it.channel; p.hunt = true;
-      p.ev.threat = threatOf(it.group);
+      p.ev.threat = threatOf(it.group, it.topic);
       snprintf(p.name, sizeof(p.name), "%s", it.name);
       snprintf(p.ev.name, sizeof(p.ev.name), "%.20s", it.name);
       p.topic = it.topic;
@@ -802,6 +808,7 @@ static void fillRows(ui::MenuRow* rows, int fit) {
       else if (it.source == Source::Lan) snprintf(r.under, sizeof(r.under), "%s%s%s", ip, sep, it.what);
       else if (it.source == Source::Wifi) snprintf(r.under, sizeof(r.under), "%s, channel %u%s%s", signalWord(it), it.channel, sep, it.points > 1 ? points : it.what);
       else if (it.alike > 1) { p.kin = it.kin; snprintf(r.under, sizeof(r.under), "%s, tap to see all", signalWord(it)); snprintf(r.right, sizeof(r.right), "%u", it.alike); }
+      else if (it.pairing) snprintf(r.under, sizeof(r.under), "%s, in pairing mode", signalWord(it));
       else if (it.ownerNear) snprintf(r.under, sizeof(r.under), "%s, with its owner", signalWord(it));
       else snprintf(r.under, sizeof(r.under), "%s, %s%s%s", signalWord(it), heard, sep, it.what);
       snprintf(p.note, sizeof(p.note), "%s. %s", mac, r.under);
@@ -1020,7 +1027,7 @@ static void drawMenu(bool force) {
         blips[blipCount++] = {float(fnv1a(i.mac.b, 6) % 628) / 100, int8_t(i.rssi / 8 * 8), uint8_t(i.group), uint8_t(i.group == around::Trackers && i.ownerNear), 0};
       }, nullptr);
       static const uint32_t colours[] = {0xFF5A4Au, 0xFFC93Cu, 0xFF8A1Eu, 0xFF6FCFu, 0xE06BFFu, 0x4FC3FFu, 0x6F958Eu};
-      static const char* const names[] = {"Trackers", "Cameras", "Flippers", "Skimmers", "Hack tools", "Bluetooth", "WiFi"};
+      static const char* const names[] = {"Trackers", "Cameras", "Flippers", "Skimmers", "Suspicious", "Bluetooth", "WiFi"};
       ui::radar(g, blips, blipCount, names, colours, 7, float(millis() % 4000) * 0.0015708f, force);
       return;
     }
@@ -1075,7 +1082,7 @@ static void pickItem(const around::Item& it) {
   it.mac.str(mac);
   picked = Pick();
   picked.mac = picked.ev.mac = it.mac; picked.ev.source = it.source; picked.ev.rssi = it.rssi; picked.ev.channel = it.channel; picked.hunt = true;
-  picked.ev.threat = threatOf(it.group);
+  picked.ev.threat = threatOf(it.group, it.topic);
   snprintf(picked.name, sizeof(picked.name), "%s", it.name);
   snprintf(picked.ev.name, sizeof(picked.ev.name), "%.20s", it.name);
   picked.topic = it.topic;

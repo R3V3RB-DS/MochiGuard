@@ -20,9 +20,14 @@ struct Security {
   bool pmfCapable = false;
   bool pmfRequired = false;
   bool wps = false;
+  bool locked() const { return privacy || rsn || wpa; }  // needs a password
 };
 
+// Tools that say who they are inside their messages, whatever their name or address.
+enum class Mark : uint8_t { None, Pwnagotchi, Porkchop };
+
 struct MgmtFrame {
+  Mark mark = Mark::None;
   uint8_t subtype = 0;
   Mac da, sa, bssid;
   uint16_t reason = 0;
@@ -31,6 +36,8 @@ struct MgmtFrame {
   bool sealed = false;     // encrypted, so it can't be forged
   int8_t rssi = 0;
   uint8_t rxChannel = 0;   // channel MochiGuard was listening on
+  int16_t moving = -1;     // it says it moves to another channel after this many messages
+  bool hush = false;       // it asks everyone to be silent for a very long time
   uint8_t apChannel = 0;   // channel the access point says it is on, 0 if absent
   char ssid[33] = {0};     // empty when hidden
   Security sec;
@@ -51,6 +58,13 @@ struct ApRecord {
   uint32_t hashSince = 0;
   uint8_t hashes = 0;
   uint8_t twinHits = 0;
+  uint8_t copyHits = 0;        // how often it was heard while it looked like a copy of another network
+  bool told = false;           // as a hacking tool
+  bool fake = false;           // probably a trap: an open copy of someone's network, or a hobby chip posing as public WiFi
+  uint32_t firstSeen = 0;
+  uint32_t shoveSince = 0;     // for messages that push devices off a network without saying goodbye
+  uint8_t shoves = 0;
+  int16_t movingWas = -1;
   bool used = false;
   bool hidden = false;         // cleared by the person, until it is heard again
   bool near(uint32_t now) const { return used && !hidden && now - lastSeen < 120000; }  // for the counters and lists
@@ -88,6 +102,7 @@ class WifiDetector {
  private:
   void onDeauth(const MgmtFrame& f, uint32_t now);
   void onBeacon(const MgmtFrame& f, uint32_t now);
+  void judge(ApRecord& a, const MgmtFrame& f, uint32_t now);
   void onJoin(const MgmtFrame& f, uint32_t now);
   bool isHome(const Mac& b) const { return !b.isZero() && (b == homeBssid_ || trusted_.has(b)); }
   ApRecord& record(const Mac& b, uint32_t now, bool& isNew);

@@ -20,6 +20,7 @@ struct Item {
   uint32_t ip = 0;        // for devices on your WiFi
   uint32_t ago = 0;       // milliseconds since it was heard
   bool ownerNear = false; // a tracker whose owner is close by
+  bool pairing = false;   // in pairing mode right now
   bool far = false;       // in range, but not close by
   uint8_t points = 1;     // for a network, how many access points it has
   uint8_t alike = 1;      // in a page of rows: how many look just like this one

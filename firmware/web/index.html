@@ -249,7 +249,7 @@ const scanners = {
     const s = await get('sweep');
     const go = btn(s.done ? 'Sweep again' : 'Start a full sweep', async () => { await post('sweep', {}, true); scanPage(); }, 'main');
     if (s.running) return [el('p', {}, 'Checking: ' + s.step), el('progress', {max: 100, value: s.percent})];
-    if (!s.done) return [el('p', {}, 'Checks everything in about 40 seconds: every WiFi channel, trackers, cameras, skimmers, hacking tools and your home network. If nothing is unusual, the threat level goes back to low.'), el('div', {class: 'acts'}, go)];
+    if (!s.done) return [el('p', {}, 'Checks everything in about 40 seconds: every WiFi channel, trackers, cameras, skimmers, suspicious gadgets and your home network. If nothing is unusual, the threat level goes back to low.'), el('div', {class: 'acts'}, go)];
     return [el('div', {class: 'card' + (s.clean ? '' : ' amber')}, el('strong', {}, s.clean ? 'All clear' : 'Sweep finished'), el('p', {}, s.verdict)),
       ...s.items.map(x => el('div', {class: 'card amber'}, el('div', {class: 'row'}, el('strong', {}, x.name), el('span', {class: 'dim'}, signal(x.rssi))), el('p', {class: 'tag'}, x.type), el('p', {class: 'dim'}, x.mac),
         el('div', {class: 'acts'}, x.hunt && hunt(x, ''), btn('Allow', async () => { await post('lists', {mac: x.mac, list: 'allow', name: x.name.slice(0, 19)}); scanPage(); }), btn('What is this?', () => { openTopic = x.topic; openPage('heroes'); })))),

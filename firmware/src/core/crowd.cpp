@@ -2,6 +2,8 @@
 
 #include <strings.h>
 
+#include "camera_match.h"
+
 #include <algorithm>
 
 namespace mc {
@@ -16,7 +18,7 @@ static bool neighbours(const Mac& a, const Mac& b) {
 }
 
 void bleRepeats(const BleRecord* r, int n, uint32_t now, bool* repeat) {
-  auto ordinary = [&](int i) { return r[i].near(now) && !r[i].notable(); };
+  auto ordinary = [&](int i) { return r[i].near(now) && !r[i].notable() && !r[i].typed; };
   bool done[BleDetector::kMax] = {false};
   n = std::min(n, int(BleDetector::kMax));
   for (int i = 0; i < n; i++) repeat[i] = false;
@@ -63,14 +65,18 @@ static bool sameBox(const ApRecord& a, const ApRecord& b) {
   return a.channel == b.channel && !memcmp(a.bssid.b + 1, b.bssid.b + 1, 4) && d > -16 && d < 16;
 }
 
+static bool sameNet(const ApRecord& a, const ApRecord& b) {
+  return !strcmp(a.ssid, b.ssid) && !b.fake && !b.told && a.sec.locked() == b.sec.locked() && hobbyChip(a.bssid) == hobbyChip(b.bssid);
+}
+
 void apRepeats(const ApRecord* a, int n, uint32_t now, bool* repeat, uint8_t* points) {
   for (int i = 0; i < n; i++) { repeat[i] = false; points[i] = 1; }
   for (int i = 0; i < n; i++) {
-    if (repeat[i] || !a[i].near(now)) continue;
+    if (repeat[i] || !a[i].near(now) || a[i].fake || a[i].told) continue;
     for (int k = 0; k < n && !repeat[i]; k++) {
       if (k == i || !a[k].near(now) || (repeat[k] && (a[i].ssid[0] || !a[k].ssid[0]))) continue;
-      // An open copy of a locked network stays apart, because that is worth seeing.
-      bool same = a[i].ssid[0] ? !strcmp(a[i].ssid, a[k].ssid) && a[i].sec.privacy == a[k].sec.privacy : sameBox(a[i], a[k]);
+      // An open copy of a locked network stays apart, because that is worth seeing. So does a copy sent by a pocket gadget.
+      bool same = a[i].ssid[0] ? sameNet(a[i], a[k]) : sameBox(a[i], a[k]);
       if (!same) continue;
       // The stronger one stays, and a visible name always beats a hidden one.
       bool drop = !a[i].ssid[0] && a[k].ssid[0] ? true : a[k].strength.value() > a[i].strength.value() || (a[k].strength.value() == a[i].strength.value() && k < i);
@@ -81,7 +87,7 @@ void apRepeats(const ApRecord* a, int n, uint32_t now, bool* repeat, uint8_t* po
   for (int i = 0; i < n; i++) {
     if (!repeat[i] || !a[i].ssid[0]) continue;
     for (int k = 0; k < n; k++)
-      if (!repeat[k] && a[k].near(now) && !strcmp(a[i].ssid, a[k].ssid) && a[i].sec.privacy == a[k].sec.privacy && points[k] < 255) { points[k]++; break; }
+      if (!repeat[k] && a[k].near(now) && sameNet(a[i], a[k]) && points[k] < 255) { points[k]++; break; }
   }
 }
 

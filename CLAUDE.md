@@ -39,7 +39,7 @@ update mark (`kFirmwareStamp`) and the old card log keep the old name, so that s
 - Clearing found devices only hides them until they are heard again (`around::clear`). It must never reset a detector, or a tracker could start over.
 - The log can be cleared on the board (Clear, then a choice) and in the portal. Both use `App::clearLog`. Open alerts stay.
 - One attack gives one alert: the same kind of attack from many addresses is put together (`AlertCenter`), and an open red alert is never pushed out by a lesser one.
-- No human tracker for now. The ESP32 alone can only sense that something moved, not who, where or how many. A radar sensor such as the HLK-LD2450 could.
+- No human tracker for now. The ESP32 alone can only sense that something moved between it and the router, not who, where or how many. A radar sensor such as the HLK-LD2450 could.
 - The flood alert must stay quick and must not count real gadgets that stay: see `ble_detect`. It was tried with a real test flood and caught it within seconds.
 - Growth must not be farmable. Heroes must never hide or delay an alert. Something once unlocked never locks again, whoever is on guard.
 - The look is a sleek dark theme: dark indigo cards with thin edges, a blue to violet line under headings, one gold button for the main action, teal icons, Fredoka for headings and Nunito for text. The portal matches the board.
@@ -47,11 +47,17 @@ update mark (`kFirmwareStamp`) and the old card log keep the old name, so that s
 - SquachWatch is GPL-3.0. Its ideas are used here, not its code. MochiGuard is MIT, so never copy GPL code into it.
 - Tapping a listed device offers to remove it, with a confirmation. Log entries with a device behind them offer a fox hunt.
 
+- Bluetooth keyboards: red when unknown, close and open to strangers (discoverable), or when made by Flipper at any distance. One calling its own computer is ignored. Told at the first message,
+  because a paired attacker is quick. What it types can't be seen.
+- Pairing mode is amber, because workplaces are full of it. Classic devices found by an inquiry are in pairing mode or always open. Those open in the first 150 seconds, televisions and
+  printers are left out. The person asked for phones to be included.
+- Fake hotspots (`WifiDetector::judge`): a second router with the same name, or an office with many access points, must never set it off. Test both when changing it. Hobby chip means an Espressif address.
+
 ## Status
 
-- Version 15 is the newest, and the first to be published. Setup, the portal, no-WiFi mode, lists, log, fox hunt, full sweep, radar, grown-ups mode, heroes, the
+- Version 16 is the newest and not yet tried on a board. The person expects the first public release at about version 20, once detection is complete. Setup, the portal, no-WiFi mode, lists, log, fox hunt, full sweep, radar, grown-ups mode, heroes, the
   mini game and updating from an Android phone through the portal (mobile data off, `http://4.3.2.1` in a normal browser) were confirmed on real boards with earlier versions.
-- About 55 KB of the 1.92 MB program slot is free. Working memory in the emulator, without Bluetooth: 85 KB free, 66 KB at the lowest. The portal's Settings page shows it for a real board.
+- About 50 KB of the 1.92 MB program slot is free. Working memory in the emulator, without Bluetooth: 85 KB free, 66 KB at the lowest. The portal's Settings page shows it for a real board.
   A memory card adds room for pictures and logs, not for program code.
 - Never confirmed on a real board: speaker, memory card, updating over home WiFi, power off and wake, WiFi attack, port scan, tracker
   and skimmer alerts, and every board except the two above.

@@ -543,7 +543,7 @@ static void test_near_and_clear() {
   hear(2, tag, 501000); CHECK(near(501000) == 1);
   for (uint32_t t = 505000; t < 610000; t += 5000) hear(2, tag, t);
   CHECK(c.count(Threat::Tracker) == 1);                      // ten minutes still counts from before the clearing
-  b.onClassic(mac(3), "Speaker", -50, 700000); CHECK(near(700000) == 2 && near(890000) == 1 && near(950000) == 0);
+  b.onClassic(mac(3), "Speaker", -50, 700000); CHECK(near(700000) == 2 && near(780000) == 2 && near(795000) == 1 && near(950000) == 0);
   WifiDetector w(c); setupHome(w);
   feed(w, beacon(mac(9), "Cafe", 6, 1), 1000);
   auto nets = [&](uint32_t t) { int n = 0; for (int i = 0; i < WifiDetector::kMaxAps; i++) n += w.aps()[i].near(t); return n; };
@@ -787,7 +787,7 @@ static void test_hci() {
 }
 
 static void test_firmware_file() {
-  CHECK(firmwareVersion() == 15);
+  CHECK(firmwareVersion() == 16);
   Bytes app(5000, 0x4D);  // full of the stamp's first letter
   app[0] = 0xE9; app[12] = app[13] = 0;
   std::string stamp = "MoonCake-firmware:27;";
@@ -1010,7 +1010,144 @@ static void test_roaming() {
   CHECK(c.count(Threat::DeauthNearby) >= 1);
 }
 
+// ---- the well-known tools, as they sound on the air ----
+
+static Mac hw(uint32_t oui, uint8_t a, uint8_t b = 0) { uint8_t m[6] = {uint8_t(oui >> 16), uint8_t(oui >> 8), uint8_t(oui), 1, a, b}; return Mac(m); }
+static constexpr uint32_t kEsp = 0x246F28, kRouterA = 0x50C7BF, kRouterB = 0x3C3786;  // Espressif, TP-Link, Netgear
+static Bytes with(Bytes b, const Bytes& extra) { b.insert(b.end(), extra.begin(), extra.end()); return b; }
+
+static void test_wifi_tools() {
+  auto one = [](const Bytes& b, Threat t) { Capture c; WifiDetector w(c); setupHome(w); for (int i = 0; i < 5; i++) feed(w, b, 1000 + uint32_t(i) * 100); return c.count(t) == 1 && c.ev.size() == 1; };
+  // Their own hotspots and fake sign-in pages.
+  CHECK(one(beacon(hw(kEsp, 1), "PORTAL", 1, 0), Threat::HackGadget));
+  CHECK(one(beacon(hw(kEsp, 1), "MarauderOTA", 1, 1), Threat::HackGadget));
+  for (const char* n : {"BruceNet", "GhostNet", "Nemo Free WiFi", "Evil-M5Core2", "Evil-Cardputer", "Pineapple_1A2B", "pwned"}) CHECK(one(beacon(hw(kEsp, 1), n, 1, 0), Threat::HackGadget));
+  CHECK(!one(beacon(hw(kRouterA, 1), "PORTAL", 1, 0), Threat::HackGadget) && !one(beacon(hw(kEsp, 1), "PORTAL", 1, 1), Threat::HackGadget));
+  // Porkchop signs its messages, whatever its name.
+  CHECK(one(with(beacon(mac(5), "whatever", 6, 0), {221, 5, 0x50, 0x52, 0x4B, 1, 2}), Threat::HackGadget));
+  // A Pwnagotchi introduces itself in a message of its own, from its usual address or any other.
+  std::string hi = "{\"grid_version\":\"1.10.3\",\"name\":\"alpha\",\"pwnd_run\":3,\"pwnd_tot\":40}";
+  Bytes grid = {222, uint8_t(hi.size())}; grid.insert(grid.end(), hi.begin(), hi.end());
+  const uint8_t p[6] = {0xDE, 0xAD, 0xBE, 0xEF, 0xDE, 0xAD};
+  for (const Mac& m : {Mac(p), mac(77)}) {
+    Capture c; WifiDetector w(c); feed(w, with(beacon(m, "", 6, 0), grid), 1000);
+    CHECK(c.count(Threat::Pwnagotchi) == 1 && c.ev.size() == 1 && c.ev[0].mac == m && w.findAp(m));  // so a fox hunt can follow it
+  }
+  // Marauder, Bruce, GhostESP and others: a list of made-up networks, each from a random address.
+  { Capture c; WifiDetector w(c); setupHome(w);
+    feed(w, beacon(kHome, "Home", 6, 1), 1000);
+    for (int i = 0; i < 60; i++) feed(w, beacon(mac(uint8_t(rand()), uint8_t(rand()), uint8_t(i)), "spam" + std::to_string(i), 6, i & 1), 200000 + uint32_t(i) * 60);
+    CHECK(c.count(Threat::BeaconFlood) == 1 && !c.count(Threat::EvilTwin)); }
+  // Porkchop's slow knock-off: two at first, then one every quarter of a second, in both directions.
+  { Capture c; WifiDetector w(c); setupHome(w); Mac phone = mac(50);
+    for (int i = 0; i < 40; i++) { bool down = i & 1; Bytes d = mgmt(down ? SubDeauth : SubDisassoc, down ? phone : kHome, down ? kHome : phone, kHome); d.push_back(down ? 7 : 8); d.push_back(0); feed(w, d, 1000 + uint32_t(i) * 250); }
+    CHECK(c.count(Threat::Deauth) >= 1); }
+  // Evil-Cardputer's trap answers with one name after another, spending a while on each.
+  { Capture c; WifiDetector w(c); int k = 0;
+    for (const char* n : {"CoffeeShop", "HomeOfBob", "Airport"}) for (int i = 0; i < 100; i++) feed(w, beacon(hw(0x001A2B, 9), n, 6, 0), 1000 + uint32_t(k++) * 150);
+    CHECK(c.count(Threat::Karma) == 1); }
+}
+
+static void test_fake_hotspots() {
+  auto hear = [](WifiDetector& w, const Bytes& b, uint32_t from, int n) { for (int i = 0; i < n; i++) feed(w, b, from + uint32_t(i) * 100); };
+  // An open copy of a neighbour's locked network, sent by a hobby chip. And it stays a row of its own.
+  { Capture c; WifiDetector w(c); setupHome(w);
+    hear(w, beacon(hw(kRouterA, 1), "TheSmiths", 6, 1), 1000, 5); hear(w, beacon(hw(kEsp, 2), "TheSmiths", 1, 0), 3000, 20);
+    CHECK(c.count(Threat::FakeHotspot) == 1 && c.ev.size() == 1 && c.ev[0].mac == hw(kEsp, 2));
+    bool rep[WifiDetector::kMaxAps]; uint8_t pts[WifiDetector::kMaxAps]; apRepeats(w.aps(), WifiDetector::kMaxAps, 6000, rep, pts);
+    int shown = 0; for (int i = 0; i < WifiDetector::kMaxAps; i++) shown += w.aps()[i].used && !rep[i];
+    CHECK(shown == 2); }
+  // The copied network has no password either.
+  { Capture c; WifiDetector w(c); hear(w, beacon(hw(kRouterA, 1), "Cafe Uno", 6, 0), 1000, 5); hear(w, beacon(hw(kEsp, 2), "Cafe Uno", 1, 0), 3000, 20); CHECK(c.count(Threat::FakeHotspot) == 1); }
+  // A laptop does the copying, and turns up later.
+  { Capture c; WifiDetector w(c); hear(w, beacon(hw(kRouterA, 1), "TheSmiths", 6, 1), 1000, 1800); hear(w, beacon(hw(kRouterB, 2), "TheSmiths", 1, 0), 181000, 20); CHECK(c.count(Threat::FakeHotspot) == 1); }
+  // A hobby chip that calls itself free WiFi, though nothing is copied.
+  { Capture c; WifiDetector w(c); hear(w, beacon(hw(kEsp, 2), "Free WiFi", 1, 0), 3000, 20); CHECK(c.count(Threat::FakeHotspot) == 1); }
+  // Your own name is told as the more serious thing it is.
+  { Capture c; WifiDetector w(c); setupHome(w); hear(w, beacon(kHome, "Home", 6, 1), 1000, 5); hear(w, beacon(hw(kEsp, 2), "Home", 1, 0), 3000, 20); CHECK(c.count(Threat::EvilTwin) == 1 && !c.count(Threat::FakeHotspot)); }
+  // No alarm: an office with many access points of one maker, each with an open and a locked network, under one name or two.
+  { Capture c; WifiDetector w(c);
+    for (int t = 0; t < 400; t++) for (int i = 0; i < 12; i++) { feed(w, beacon(hw(kRouterA, uint8_t(i), 0), "Office", 6, 1), 1000 + uint32_t(t) * 1000 + uint32_t(i)); if (t > 200) feed(w, beacon(hw(kRouterA, uint8_t(i), 1), "Office", 6, 0), 1000 + uint32_t(t) * 1000 + uint32_t(i)); }
+    CHECK(c.ev.empty()); }
+  // No alarm: a neighbour with two different routers under one name, both locked. Two phones sharing their internet. A hobby project. A cafe.
+  { Capture c; WifiDetector w(c);
+    hear(w, beacon(hw(kRouterA, 1), "Upstairs", 6, 1), 1000, 5); hear(w, beacon(hw(kRouterB, 1), "Upstairs", 11, 1), 200000, 50);
+    hear(w, beacon(mac(61), "AndroidAP", 6, 1), 1000, 5); hear(w, beacon(mac(62), "AndroidAP", 6, 0), 200000, 50);
+    hear(w, beacon(hw(kEsp, 7), "WLED-Setup", 6, 0), 200000, 50); hear(w, beacon(hw(kRouterB, 9), "Hotel Guest WiFi", 6, 0), 200000, 50);
+    CHECK(c.ev.empty()); }
+}
+
+static void test_forged_moves() {
+  auto csa = [](const Mac& m, uint8_t left) { return with(beacon(m, "Home", 6, 1), {37, 3, 1, 11, left}); };
+  { Capture c; WifiDetector w(c); setupHome(w); for (int i = 0; i < 60; i++) feed(w, csa(kHome, 3), 1000 + uint32_t(i) * 100); CHECK(c.count(Threat::Deauth) >= 1); }
+  { Capture c; WifiDetector w(c); setupHome(w); for (int i = 0; i < 60; i++) feed(w, csa(kHome, uint8_t(60 - i)), 1000 + uint32_t(i) * 100); CHECK(c.ev.empty()); }  // a router that counts down
+  { Capture c; WifiDetector w(c); setupHome(w); Bytes q = with(beacon(kHome, "Home", 6, 1), {40, 6, 1, 1, 0xFF, 0xFF, 0, 0}); for (int i = 0; i < 60; i++) feed(w, q, 1000 + uint32_t(i) * 100); CHECK(c.count(Threat::Deauth) >= 1); }
+}
+
+static Bytes join(std::initializer_list<Bytes> parts) { Bytes b; for (auto& p : parts) b.insert(b.end(), p.begin(), p.end()); return b; }
+static Bytes named(const std::string& n) { return adv(0x09, Bytes(n.begin(), n.end())); }
+
+static void test_keyboards() {
+  const Bytes open = adv(0x01, {6}), hid = adv(0x03, {0x12, 0x18}), looks = adv(0x19, {0xC1, 0x03}), mouse = adv(0x19, {0xC2, 0x03});
+  auto run = [](const Mac& m, const Bytes& b, int hits, int rssi = -55, bool priv = false) { Capture c; BleDetector d(c); for (int i = 0; i < hits; i++) d.onAdv(m, b.data(), b.size(), int8_t(rssi), 1000 + uint32_t(i) * 100, priv); CHECK(int(c.ev.size()) == c.count(Threat::FakeKeyboard)); return c.count(Threat::FakeKeyboard); };
+  Mac flip = hw(0x80E126, 1), esp = hw(kEsp, 1);
+  CHECK(run(flip, join({open, hid, looks, named("Control Tester")}), 1) == 1);      // told at the first message: once paired it is quick
+  CHECK(run(flip, join({open, hid, looks, named("Control Tester")}), 20, -90) == 1);  // and from far away
+  CHECK(run(esp, join({open, hid, looks, named("ESP32 Keyboard")}), 20) == 1);
+  CHECK(run(mac(4), join({open, hid, looks, named("Logitech K380")}), 20, -55, true) == 1);  // whatever name it takes
+  CHECK(run(esp, join({open, hid}), 20) == 1 && run(esp, join({open, hid}), 2) == 0);  // does not say what it is
+  CHECK(run(esp, join({open, hid, looks}), 20, -90) == 0);                         // an ordinary one far away
+  CHECK(run(esp, join({hid, looks, named("K380")}), 20) == 0);                      // calling its own computer
+  CHECK(run(esp, join({open, hid, mouse, named("Mouse")}), 20) == 0);
+  // From classic Bluetooth, a keyboard and one with a touch pad.
+  for (uint32_t cod : {0x002540u, 0x0025C0u}) { Capture c; BleDetector d(c); d.onClassic(mac(9), "Air keys", -50, 1000, cod); CHECK(c.count(Threat::FakeKeyboard) == 1); }
+  { Capture c; BleDetector d(c); Bytes b = join({open, hid, looks}); d.onAdv(flip, b.data(), b.size(), -50, 1000); CHECK(d.find(flip)->near(120000)); }  // heard once, and still there to be hunted
+  // Allowed: quiet. Otherwise told again when it is back after ten minutes, but not all the time.
+  DeviceLists l; LogBook log; Journal j; AlertCenter a(l, log, j); BleDetector d(a);
+  Bytes k = join({open, hid, looks, named("K380")});
+  auto hear = [&](uint32_t t) { a.tick(t); d.onAdv(esp, k.data(), k.size(), -50, t); };
+  for (uint32_t t = 1000; t < 60000; t += 500) hear(t);
+  CHECK(a.count() == 1 && a.current() && threatInfo(a.current()->ev.threat).critical && (actionsFor(a.current()->ev) & ActHunt));
+  a.closeAllOf(Threat::FakeKeyboard); hear(200000); CHECK(a.count() == 1); hear(900000); CHECK(a.count() == 2);
+  a.closeAllOf(Threat::FakeKeyboard); l.set(esp, ListKind::Allow, "mine"); hear(1800000); CHECK(a.openCount() == 0);
+}
+
+static void test_pairing_mode() {
+  // Someone opens the Bluetooth page of a phone, and later again.
+  { Capture c; BleDetector d(c); const Mac tv = mac(1), phone = mac(2), car = mac(3);
+    for (uint32_t t = 20000; t < 1300000; t += 45000) {
+      d.onClassic(tv, "Living room TV", -50, t, 0x08043C);
+      d.onClassic(car, "Always open", -50, t, 0x240408);                     // open since before the start
+      if ((t > 300000 && t < 420000) || t > 1200000) d.onClassic(phone, t % 2 ? "" : "Pixel 8", -50, t, 0x5A020C);
+    }
+    CHECK(c.count(Threat::PairingMode) == 2 && c.ev.size() == 2 && c.ev[0].mac == phone); }
+  { Capture c; BleDetector d(c); d.onClassic(mac(1), "TV", -50, 1000, 0x08043C); for (int i = 0; i < 4; i++) d.onClassic(mac(2), "Pixel 8", -92, 400000 + uint32_t(i) * 45000, 0x5A020C); CHECK(c.ev.empty()); }  // far away
+  // Headphones in pairing mode, each in its own way. And the same ones just being used.
+  auto run = [](const Bytes& b, int hits, uint32_t gap = 500) { Capture c; BleDetector d(c); for (int i = 0; i < hits; i++) d.onAdv(mac(7), b.data(), b.size(), -50, 100000 + uint32_t(i) * gap, true); CHECK(int(c.ev.size()) == c.count(Threat::PairingMode)); return c.count(Threat::PairingMode); };
+  Bytes apple = {0x4C, 0, 0x07, 0x19, 0x07, 0x0E, 0x20}; apple.resize(27); Bytes used = apple; used[4] = 1;
+  CHECK(run(join({adv(0x01, {5}), named("Buds")}), 20) == 1 && run(adv(0x16, {0x2C, 0xFE, 1, 2, 3}), 20) == 1 && run(adv(0xFF, {6, 0, 3, 0, 0x80}), 20) == 1 && run(adv(0xFF, apple), 20) == 1);
+  CHECK(run(adv(0xFF, used), 20) == 0 && run(join({adv(0x01, {6}), named("Buds")}), 50) == 0 && run(join({adv(0x01, {5}), named("Buds")}), 5, 100) == 0);
+  // A flood of pop-ups is told as a flood only.
+  { Capture c; BleDetector d(c); Bytes b = adv(0xFF, apple);
+    for (int i = 0; i < 1200; i++) d.onAdv(mac(uint8_t(i / 3), uint8_t(i / 768)), b.data(), b.size(), -50, 100000 + uint32_t(i) * 30, true);
+    CHECK(c.count(Threat::BleSpam) >= 1 && !c.count(Threat::PairingMode)); }
+  // A fair full of people pairing things: one at a time, and only once each.
+  { Capture c; BleDetector d(c); Bytes b = join({adv(0x01, {5}), named("Buds")});
+    for (uint32_t t = 0; t < 100000; t += 1000) for (int i = 0; i < 3; i++) d.onAdv(mac(uint8_t(i), 9), b.data(), b.size(), -50, 200000 + t, true);
+    CHECK(c.count(Threat::PairingMode) == 3); }
+}
+
+static void test_name_floods() {
+  { Capture c; BleDetector d(c); for (int i = 0; i < 40; i++) { Bytes b = named("LOL" + std::to_string(i)); d.onAdv(mac(7), b.data(), b.size(), -50, 100000 + uint32_t(i) * 200); } CHECK(c.count(Threat::BleSpam) >= 1); }
+  { Capture c; BleDetector d(c); for (int i = 0; i < 400; i++) { Bytes b = named(i % 2 ? "Speaker" : "Speaker in kitchen"); d.onAdv(mac(7), b.data(), b.size(), -50, 100000 + uint32_t(i) * 200); } CHECK(c.ev.empty()); }
+  { Capture c; BleDetector d(c); Bytes one = named("Me"); d.onAdv(mac(1), one.data(), one.size(), -50, 1000);
+    for (uint32_t t = 2000; t < 200000; t += 1000) d.onAdv(mac(1), one.data(), one.size(), -50, t);
+    for (int i = 0; i < 60; i++) { Bytes b = named("LOL" + std::to_string(i)); d.onAdv(mac(uint8_t(i), 3), b.data(), b.size(), -50, 200000 + uint32_t(i) * 100, true); }
+    CHECK(c.count(Threat::BleSpam) >= 1); }
+}
+
 int main() {
+  test_wifi_tools(); test_fake_hotspots(); test_forged_moves(); test_keyboards(); test_pairing_mode(); test_name_floods();
   test_parse_security(); test_parse_survives_garbage(); test_deauth(); test_evil_twin(); test_mesh_learned();
   test_clone_and_channel_move(); test_karma_flood_auth_pwn(); test_port_scan(); test_sweep_spoof_dhcp_new();
   test_ble_kinds(); test_naming(); test_tag_changes_address(); test_lan_names(); test_tracker_following(); test_ble_spam_and_skimmer(); test_game(); test_lists_and_alerts(); test_one_attack_one_alert(); test_near_and_clear(); test_crowd(); test_log_bundles(); test_weeks_of_running(); test_text_and_time_wrap(); test_flipper_stays_quiet(); test_cameras(); test_journal(); test_starve_and_poison(); test_hci();

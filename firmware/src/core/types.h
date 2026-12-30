@@ -62,6 +62,9 @@ enum class Threat : uint8_t {
   DhcpStarve,     // a burst of fake devices asking the router for addresses
   NamePoison,     // a device answering for names that do not exist
   WifiTheft,      // a fake copy of your WiFi while devices are being knocked off the real one
+  FakeHotspot,    // an open hotspot posing as someone else's network or as public WiFi
+  FakeKeyboard,   // an unknown Bluetooth keyboard, which could type commands into a computer
+  PairingMode,    // a device nearby opened itself up for pairing
                   // Saved logs hold these numbers, so add new threats just above Count.
   Count
 };

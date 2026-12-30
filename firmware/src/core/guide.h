@@ -9,7 +9,7 @@ namespace mc {
 enum class Topic : uint8_t {
   Networks, Gadgets, Trackers, Cameras, Glasses, PlateCameras, Flipper, Skimmer, NewDevice, Pwnagotchi, Tools,
   Deauth, DeauthNearby, EvilTwin, ClonedAp, Karma, BeaconFlood, AuthFlood, PortScan, NetSweep, ArpSpoof, RogueDhcp,
-  BleSpam, DhcpStarve, NamePoison, WifiTheft,
+  BleSpam, DhcpStarve, NamePoison, WifiTheft, Keyboard, Pairing,
   Count
 };
 
