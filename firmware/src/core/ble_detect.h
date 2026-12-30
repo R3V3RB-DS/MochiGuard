@@ -1,0 +1,78 @@
+// Reads Bluetooth advertisements and spots trackers, spam and skimmers.
+#pragma once
+#include "gadget.h"
+#include "types.h"
+
+namespace mc {
+
+enum class BleKind : uint8_t {
+  Other, FindMyNear, FindMyAway, DultNear, DultAway, GoogleTag, GoogleTagAway,
+  SmartTag, SmartTagNear, Tile, PebbleBee, ChipoloNear, NewTag, Chipolo, Flipper, SkimmerModule, PopUp,
+  FlockGear, CameraGlasses, MetaGear, GoPro, Insta360, HomeCamera, BodyCamera, Dji,
+};
+const char* bleKindName(BleKind k);
+bool isTracker(BleKind k);
+bool ownerNear(BleKind k);  // a tracker that says its owner is close by
+bool isCamera(BleKind k);
+
+struct BleInfo {
+  BleKind kind = BleKind::Other;
+  char name[25] = {0};
+  Clues clues;
+  uint16_t offer = 0;  // which gadget a pairing message claims to be
+  bool popUp = false;  // the kind of message that makes phones show a pairing window
+};
+BleInfo parseAdv(const uint8_t* adv, size_t len);
+bool skimmerName(const char* name);
+
+struct BleRecord;
+// The name it gives, or else what it is. Empty when there is nothing to go on.
+void bleTitle(const BleRecord& r, char* out, size_t cap);
+
+struct BleRecord {
+  Mac mac;
+  BleKind kind = BleKind::Other;
+  Source source = Source::Ble;
+  char name[25] = {0};
+  Clues clues;
+  bool privateAddress = false;  // made up, so it says nothing about the maker
+  int8_t rssi = 0;
+  uint32_t firstSeen = 0, lastSeen = 0;
+  uint32_t aloneSince = 0;  // for a tracker, when it was first heard away from its owner
+  uint32_t offersSince = 0;
+  uint16_t offer = 0;       // the gadget its last pairing message claimed to be
+  uint8_t offers = 0;       // how often that changed since then
+  uint16_t hits = 0;
+  bool reported = false;
+  bool used = false;
+};
+
+class BleDetector {
+ public:
+  static constexpr int kMax = 96;
+  explicit BleDetector(EventSink& sink) : sink_(sink) {}
+  void setSensitivity(Sensitivity s) { sens_ = s; }
+  void setTrackerMinutes(uint8_t m) { trackerMs_ = uint32_t(m) * 60000u; }
+  void onAdv(const Mac& mac, const uint8_t* adv, size_t len, int8_t rssi, uint32_t now, bool privateAddress = false);
+  void onClassic(const Mac& mac, const char* name, int8_t rssi, uint32_t now, uint32_t deviceClass = 0);
+  // A tracker changed its address a moment ago. Says so once for each time.
+  bool moved(Mac& from, Mac& to) { if (!moved_) return false; moved_ = false; from = from_; to = to_; return true; }
+  const BleRecord* records() const { return rec_; }
+  const BleRecord* find(const Mac& m) const;
+ private:
+  BleRecord& record(const Mac& m, uint32_t now);
+  void follow(BleRecord& fresh, uint32_t now);
+  Mac from_, to_;
+  bool moved_ = false;
+  void emit(Threat t, const BleRecord& r, const char* detail);
+  EventSink& sink_;
+  Sensitivity sens_ = Sensitivity::Medium;
+  uint32_t trackerMs_ = 600000;
+  BleRecord rec_[kMax];
+  DistinctWindow<40> popups_;
+  uint32_t manySince_ = 0;  // when there were first enough pop-ups for a flood, or 0
+  uint32_t listeningSince_ = 0, lastAdv_ = 0;
+  bool listening_ = false;
+};
+
+}  // namespace mc

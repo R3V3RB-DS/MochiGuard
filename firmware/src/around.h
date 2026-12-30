@@ -1,0 +1,32 @@
+// What MochiGuard can hear right now, sorted by type. Used by the screen, and to feed the heroes.
+#pragma once
+#include "core/guide.h"
+
+namespace around {
+enum Group : uint8_t { Trackers, Cameras, Flippers, Skimmers, Tools, OtherBluetooth, Networks, OnWifi, GroupCount,
+  AllBluetooth };  // the last one is every Bluetooth device, whatever its type
+const char* title(Group g);
+struct Item {
+  mc::Mac mac;
+  mc::Source source = mc::Source::Ble;
+  Group group = OtherBluetooth;
+  mc::Topic topic = mc::Topic::Gadgets;
+  char name[33] = {0};    // what it calls itself, or what it is
+  char what[28] = {0};    // what it is, when the name does not say
+  int8_t rssi = 0;
+  uint8_t channel = 0;
+  uint16_t minutes = 0;   // how long it has been near, for Bluetooth
+  bool named = true;      // false when it does not say what it is
+  uint32_t ip = 0;        // for devices on your WiFi
+  uint32_t ago = 0;       // milliseconds since it was heard
+  bool ownerNear = false; // a tracker whose owner is close by
+};
+// Calls fn for everything heard in the last five minutes.
+void each(void (*fn)(const Item& i, void* ctx), void* ctx);
+void count(int out[GroupCount]);
+// Trackers, cameras, Flippers, skimmers and tools that are neither allowed nor with their owner.
+int unusual(int out[OtherBluetooth]);
+// Items of a group from number start on, strongest first. Returns how many there were.
+int page(Group g, int start, Item* out, int want);
+bool find(const mc::Mac& m, Item& out);
+}
