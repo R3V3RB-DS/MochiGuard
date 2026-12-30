@@ -264,12 +264,12 @@ static void getBluetooth() {
   j.obj().yes("ok", app.btOk).list("items");
   const BleRecord* r = app.ble.records();
   for (int i = 0; i < BleDetector::kMax; i++) {
-    if (!r[i].near(millis())) continue;
+    if (!r[i].near(millis()) || around::repeated(i)) continue;
     char title[40];
     bleTitle(r[i], title, sizeof(title));
     j.obj().mac("mac", r[i].mac).str("name", r[i].name).str("title", title).str("kind", r[i].kind == BleKind::PopUp ? "" : bleKindName(r[i].kind)).yes("tracker", isTracker(r[i].kind)).yes("camera", isCamera(r[i].kind))
-     .yes("classic", r[i].source == Source::Classic).num("rssi", r[i].rssi).num("ago", ago(r[i].lastSeen))
-     .num("near", long((r[i].lastSeen - r[i].firstSeen) / 60000)).str("list", kindName(app.lists.find(r[i].mac)))
+     .yes("classic", r[i].source == Source::Classic).num("rssi", r[i].strength.value()).yes("far", r[i].strength.far()).num("ago", ago(r[i].lastSeen))
+     .num("near", long(r[i].minutes())).str("list", kindName(app.lists.find(r[i].mac)))
      .str("label", nameFor(r[i].mac)).close('}');
   }
   j.close(']').close('}');
@@ -617,7 +617,7 @@ static void getJournal() {
   for (int i = 0; i < app.journal.size(); i++) {
     const JournalEntry& e = app.journal.at(i);
     j.obj().str("title", e.threat < Threat::Count ? threatInfo(e.threat).title : "").yes("critical", e.threat < Threat::Count && threatInfo(e.threat).critical)
-     .str("name", e.name).num("rssi", e.rssi).num("at", long(e.when())).yes("hunt", e.huntable());
+     .str("name", e.name).num("rssi", e.rssi).num("at", long(e.when())).num("times", e.times()).yes("hunt", e.huntable());
     if (!e.mac.isZero()) j.mac("mac", e.mac);
     j.close('}');
   }

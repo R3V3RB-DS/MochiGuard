@@ -6,6 +6,7 @@
 
 #include "app.h"
 #include "core/camera_match.h"
+#include "core/crowd.h"
 
 namespace around {
 
@@ -24,15 +25,32 @@ static Topic topicFor(Group g, bool flock, bool glasses) {
   return flock ? Topic::PlateCameras : glasses ? Topic::Glasses : of[g];
 }
 
-// all: also what went quiet a few minutes ago or was cleared.
-static void walk(void (*fn)(const Item&, void*), void* ctx, bool all) {
+static bool bleRepeat[BleDetector::kMax], apRepeat[WifiDetector::kMaxAps];
+static uint8_t apPoints[WifiDetector::kMaxAps];
+static uint32_t sortedAt = 0;
+static bool sorted = false;
+static void sortOut(uint32_t now) {
+  if (sorted && now - sortedAt < 1000) return;
+  sorted = true;
+  sortedAt = now;
+  bleRepeats(app.ble.records(), BleDetector::kMax, now, bleRepeat);
+  apRepeats(app.wifi.aps(), WifiDetector::kMaxAps, now, apRepeat, apPoints);
+}
+bool repeated(int i) { sortOut(millis()); return bleRepeat[i] && !app.ble.records()[i].notable(); }
+
+// Near: in range, each thing once. Repeats: every address in range. All: also what went quiet a few minutes ago or was cleared.
+enum class Walk { Near, Repeats, All };
+static void walk(void (*fn)(const Item&, void*), void* ctx, Walk how) {
   uint32_t now = millis();
+  bool all = how == Walk::All;
+  if (how == Walk::Near) sortOut(now);
   const BleRecord* r = app.ble.records();
   for (int i = 0; i < BleDetector::kMax; i++) {
     if (all ? !r[i].used || now - r[i].lastSeen > kFreshMs : !r[i].near(now)) continue;
+    if (how == Walk::Near && repeated(i)) continue;
     Item it;
-    it.mac = r[i].mac; it.source = r[i].source; it.rssi = r[i].rssi;
-    it.minutes = uint16_t((r[i].lastSeen - r[i].firstSeen) / 60000);
+    it.mac = r[i].mac; it.source = r[i].source; it.rssi = r[i].strength.value(); it.far = r[i].strength.far();
+    it.minutes = r[i].minutes();
     it.ownerNear = ownerNear(r[i].kind);
     const char* what = bleKindName(r[i].kind);
     it.group = isTracker(r[i].kind) ? Trackers : isCamera(r[i].kind) ? Cameras : r[i].kind == BleKind::Flipper ? Flippers
@@ -46,6 +64,8 @@ static void walk(void (*fn)(const Item&, void*), void* ctx, bool all) {
       if (what[0] && r[i].kind != BleKind::PopUp) snprintf(it.what, sizeof(it.what), "%s", what);
       else { char says[40]; describe(r[i].clues, r[i].mac, r[i].privateAddress, says, sizeof(says)); snprintf(it.what, sizeof(it.what), "%.27s", says); }
     }
+    // Nameless ones with the same description can't be told apart, unless the person saved one.
+    if (it.group == OtherBluetooth && !r[i].name[0] && app.lists.find(it.mac) == ListKind::None) it.kin = fnv1a(it.name, strlen(it.name)) << 1 | it.far | 2;
     it.ago = now - r[i].lastSeen;
     fn(it, ctx);
   }
@@ -53,11 +73,12 @@ static void walk(void (*fn)(const Item&, void*), void* ctx, bool all) {
   for (int i = 0; i < WifiDetector::kMaxAps; i++) {
     if (all ? !a[i].used || now - a[i].lastSeen > kFreshMs : !a[i].near(now)) continue;
     Item it;
-    it.mac = a[i].bssid; it.source = Source::Wifi; it.rssi = a[i].rssi; it.channel = a[i].channel;
+    it.mac = a[i].bssid; it.source = Source::Wifi; it.rssi = a[i].strength.value(); it.far = a[i].strength.far(); it.channel = a[i].channel;
     const char* maker = cameraMaker(a[i].bssid);
     const char* tool = attackTool(a[i].bssid, a[i].ssid);
     bool flock = flockWifi(a[i].bssid, a[i].ssid);
     it.group = tool ? Tools : maker || flock || cameraSsid(a[i].ssid) ? Cameras : Networks;
+    if (how == Walk::Near && it.group == Networks) { if (apRepeat[i]) continue; it.points = apPoints[i]; }
     it.topic = topicFor(it.group, flock && !tool, false);
     snprintf(it.name, sizeof(it.name), "%s", tool ? tool : flock ? "Flock Safety camera" : a[i].ssid[0] ? a[i].ssid : maker ? maker : "Hidden network");
     if (const char* b = brandOf(a[i].bssid)) snprintf(it.what, sizeof(it.what), "%s", b);
@@ -82,19 +103,44 @@ static void walk(void (*fn)(const Item&, void*), void* ctx, bool all) {
   }
 }
 
-void each(void (*fn)(const Item&, void*), void* ctx) { walk(fn, ctx, false); }
+void each(void (*fn)(const Item&, void*), void* ctx, bool repeats) { walk(fn, ctx, repeats ? Walk::Repeats : Walk::Near); }
+
+// Something notable matters however far away it is.
+static bool counts(const Item& i) { return !i.far || (i.group != OtherBluetooth && i.group != Networks); }
 
 int bluetooth() {
   int n = 0;
-  each([](const Item& i, void* c) { *static_cast<int*>(c) += i.source == Source::Ble || i.source == Source::Classic; }, &n);
+  each([](const Item& i, void* c) { *static_cast<int*>(c) += counts(i) && (i.source == Source::Ble || i.source == Source::Classic); }, &n);
   return n;
 }
 
-void clear() { app.ble.hideAll(); app.wifi.hideAll(); app.lan.hideAll(); }
+static Steady steadyBluetooth, steadyNetworks;
+void steady(int& bt, int& networks) {
+  static uint32_t at = 0;
+  static bool any = false;
+  uint32_t now = millis();
+  if (!any || now - at >= 3000) {
+    int n[GroupCount];
+    count(n);
+    steadyBluetooth.add(bluetooth());
+    steadyNetworks.add(n[Networks]);
+    any = true;
+    at = now;
+  }
+  bt = steadyBluetooth.value();
+  networks = steadyNetworks.value();
+}
 
-void count(int out[GroupCount]) {
-  for (int i = 0; i < GroupCount; i++) out[i] = 0;
-  each([](const Item& i, void* c) { static_cast<int*>(c)[i.group]++; }, out);
+void clear() {
+  app.ble.hideAll(); app.wifi.hideAll(); app.lan.hideAll();
+  steadyBluetooth.clear(); steadyNetworks.clear();
+  sorted = false;
+}
+
+void count(int out[GroupCount], int* far) {
+  struct Tally { int* out; int* far; } t = {out, far};
+  for (int i = 0; i < GroupCount; i++) { out[i] = 0; if (far) far[i] = 0; }
+  each([](const Item& i, void* c) { Tally& q = *static_cast<Tally*>(c); if (counts(i)) q.out[i.group]++; else if (q.far) q.far[i.group]++; }, &t);
 }
 
 int unusual(int out[OtherBluetooth]) {
@@ -110,37 +156,50 @@ int unusual(int out[OtherBluetooth]) {
   return t.total;
 }
 
-// Devices that say what they are come first, then the strongest. Addresses break ties, so the order is always the same.
-struct Key { Mac mac; bool named; int8_t rssi; uint32_t ip; };
+// Close by comes first, then devices that say what they are, then the strongest. Addresses break ties, so the order is always the same.
+struct Key { Mac mac; bool far, named; int8_t rssi; uint8_t alike; uint32_t ip, kin; };
 static bool before(const Key& a, const Key& b) {
   if (a.ip != b.ip) return a.ip < b.ip;
+  if (a.far != b.far) return b.far;
   if (a.named != b.named) return a.named;
   return a.rssi != b.rssi ? a.rssi > b.rssi : memcmp(a.mac.b, b.mac.b, 6) < 0;
 }
+static constexpr int kMost = std::max(BleDetector::kMax, std::max(WifiDetector::kMaxAps, LanDetector::kMaxHosts) * 2);
+static Key keys[kMost];
+static bool fits(Group g, const Item& i) { return g == AllBluetooth ? i.source == Source::Ble || i.source == Source::Classic : i.group == g; }
 
-int page(Group g, int start, Item* out, int want) {
-  static constexpr int kMost = std::max(BleDetector::kMax, std::max(WifiDetector::kMaxAps, LanDetector::kMaxHosts) * 2);
-  static Key keys[kMost];
-  struct Work { Group g; int n, start, end; Item* out; } w = {g, 0, start, 0, out};
-  static auto fits = [](Group g, const Item& i) { return g == AllBluetooth ? i.source == Source::Ble || i.source == Source::Classic : i.group == g; };
+int rows(Group g, uint32_t kin) {
+  struct Work { Group g; uint32_t kin; int n; } w = {g, kin, 0};
   each([](const Item& i, void* c) {
     Work& q = *static_cast<Work*>(c);
-    if (fits(q.g, i) && q.n < kMost) keys[q.n++] = {i.mac, i.named, i.rssi ? i.rssi : int8_t(-100), i.source == Source::Lan ? i.ip : 0};
+    if (!fits(q.g, i) || (q.kin && i.kin != q.kin)) return;
+    Key k = {i.mac, i.far, i.named, i.rssi ? i.rssi : int8_t(-100), 1, i.source == Source::Lan ? i.ip : 0, i.kin};
+    if (!q.kin && i.kin) for (int o = 0; o < q.n; o++) if (keys[o].kin == i.kin) {
+      k.alike = uint8_t(keys[o].alike + 1);
+      if (before(k, keys[o])) keys[o] = k; else keys[o].alike = k.alike;
+      return;
+    }
+    if (q.n < kMost) keys[q.n++] = k;
   }, &w);
-  if (start >= w.n) return 0;
-  w.end = std::min(w.n, start + want);
-  std::partial_sort(keys, keys + w.end, keys + w.n, before);
+  return w.n;
+}
+
+int page(Group g, int start, Item* out, int want, uint32_t kin) {
+  int n = rows(g, kin);
+  if (start >= n) return 0;
+  struct Work { Group g; int start, end; Item* out; } w = {g, start, std::min(n, start + want), out};
+  std::partial_sort(keys, keys + w.end, keys + n, before);
   each([](const Item& i, void* c) {
     Work& q = *static_cast<Work*>(c);
     if (!fits(q.g, i)) return;
-    for (int k = q.start; k < q.end; k++) if (keys[k].mac == i.mac && (keys[k].ip != 0) == (i.source == Source::Lan && i.ip)) q.out[k - q.start] = i;
+    for (int k = q.start; k < q.end; k++) if (keys[k].mac == i.mac && (keys[k].ip != 0) == (i.source == Source::Lan && i.ip)) { q.out[k - q.start] = i; q.out[k - q.start].alike = keys[k].alike; }
   }, &w);
   return w.end - start;
 }
 
 bool find(const Mac& m, Item& out) {
   struct Want { Mac m; Item* out; bool found; } w = {m, &out, false};
-  walk([](const Item& it, void* c) { Want& q = *static_cast<Want*>(c); if (!q.found && it.mac == q.m) { *q.out = it; q.found = true; } }, &w, true);
+  walk([](const Item& it, void* c) { Want& q = *static_cast<Want*>(c); if (!q.found && it.mac == q.m) { *q.out = it; q.found = true; } }, &w, Walk::All);
   return w.found;
 }
 

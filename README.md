@@ -99,6 +99,16 @@ up during a sweep. "All clear" means nothing MochiGuard can hear: see [what it c
 
 ## Nearby
 
+The home screen counts each thing once, and only what is close by:
+
+- **Networks** go by name. One network on six access points is one network, and its row says how many access points it has.
+- **Bluetooth devices with a name** go by that name, also when they change their address. Two with the same name and each a fixed address count as two.
+- **Nameless ones**, mostly phones, swap their address every quarter of an hour or so. MochiGuard lets go of the old address when the new one turns up.
+  Those with the same description share a row, such as "Android phone, 4". Tap it to see each one.
+- **Far** devices are in the lists, below the close ones, but not in the counters. Trackers, cameras, Flipper Zeros and skimmer parts always count, however far away.
+
+What it can't do: a phone may send from two or three made-up addresses at once, and nothing in the air says that they belong together. So the number of phones can still be a little high.
+
 **Nearby** in the menu lists what MochiGuard can hear near you now: trackers, cameras, Flipper Zeros, skimmer parts, hacking
 tools, other Bluetooth devices, networks and the devices on your WiFi. Trackers show here at once, with how long they have been near, before the 10 minutes that
 set off an alert. Tap a line to hunt it, allow it or learn about it. **Tools, Radar** shows the same things as dots: nearer the middle is a stronger signal. MochiGuard can't tell where a signal comes from, so only the distance means anything. A hollow dot is a tracker with its owner. Tap a dot to see that device and hunt it. Police body cameras (Axon) and DJI gear are listed as possible cameras
@@ -124,6 +134,7 @@ that WiFi, and not for devices that use 5 GHz.
   well as its address, so a stranger's Flipper with the same name is silenced too.
 - **Everything found is logged by itself,** so alerts have no Save button. MochiGuard points out the same harmless device again only
   after it has been gone for a day. Trackers, skimmers and hacking gadgets are pointed out again after 6 hours. Attacks always alert.
+- **A device has one line in the log.** When it comes back, that line moves to the top with the time it was last heard and how often it came, such as x3. Every attack keeps its own line.
 - **Clear** on the Log page asks what to clear. **Log only** starts a fresh log. **Log and devices** also sets the counters on the home screen to zero, and they fill up again
   with what is really near you. Saved, allowed and blocked devices, points and badges stay, and MochiGuard stays on guard. A memory card keeps its own copy of the log.
 - **One attack, one alert:** when many devices set off the same kind of alert at once, MochiGuard puts them together instead of asking about each one.

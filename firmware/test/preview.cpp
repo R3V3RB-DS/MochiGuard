@@ -37,9 +37,9 @@ int main(int argc, char** argv) {
     s.setColorDepth(16);
     if (!s.createSprite(z[0], z[1])) return 1;
     std::string p = out + "/" + std::to_string(z[0]) + "x" + std::to_string(z[1]) + "-";
-    ui::home(s, {"HomeNetwork", "On channel 6", true, AlertCenter::Level::Calm, 12, 96, 14, 2, 1, look(3, 1, 0, 0), "Skimmer? Not on my watch.", "New device on your WiFi"}, true);
+    ui::home(s, {"HomeNetwork", "On channel 6", true, AlertCenter::Level::Calm, 12, 11, 6, 2, 1, look(3, 1, 0, 0), "Skimmer? Not on my watch.", "New device on your WiFi"}, true);
     save(s, p + "home.png");
-    ui::home(s, {"No-WiFi mode", "Listening on all channels", true, AlertCenter::Level::Raised, -1, 96, 14, 0, 1, look(1, 0, 0, 1), "", "Possible camera"}, true);
+    ui::home(s, {"No-WiFi mode", "Listening on all channels", true, AlertCenter::Level::Raised, -1, 11, 6, 0, 1, look(1, 0, 0, 1), "", "Possible camera"}, true);
     save(s, p + "nowifi.png");
     ui::splash(s, look(3, 1, 0, 1), firmwareVersion()); save(s, p + "splash.png");
     { static const char* const go[] = {"Launch portal", "Close"}; ui::menu(s, "Open the portal?", "Use it on your phone to change anything.", go, 2); save(s, p + "launch.png"); }
@@ -59,11 +59,11 @@ int main(int argc, char** argv) {
     { static const char* const d[] = {"Hunt it", "Allow", "Learn", "Back"};
       ui::menu(s, "Flipper Pixelongname", "Flipper Zero nearby, 5 min ago. 80:E1:26:00:12:34", d, 4); save(s, p + "detail.png");
       ui::MenuRow r[8]; const char* n[] = {"Trackers", "Cameras", "Flipper Zeros", "Skimmer parts", "Hacking tools", "Other Bluetooth", "WiFi networks"};
-      const char* u[] = {"Near 4 min, alert at 10", "Nearest: GoPro camera", "Nearest: Flipper Bobbin", "None heard", "None heard", "Nearest: JBL Flip 5", "Nearest: HomeNetwork"};
+      const char* u[] = {"Near 4 min, alert at 10", "Nearest: GoPro camera", "Nearest: Flipper Bobbin", "None heard", "None heard", "Close by, plus 23 far", "Close by, plus 17 far"};
       for (int i = 0; i < 7; i++) { snprintf(r[i].left, 40, "%s", n[i]); snprintf(r[i].under, 48, "%s", u[i]); snprintf(r[i].right, 24, "%d", i == 3 || i == 4 ? 0 : i + 1); static const type::Icon ic[] = {type::Icon::Pin, type::Icon::Camera, type::Icon::Chip, type::Icon::CreditCard, type::Icon::Wrench, type::Icon::Bluetooth, type::Icon::Wifi}; r[i].icon = ic[i]; r[i].tone = i < 3 ? ui::Tone::Look : ui::Tone::Plain; }
       ui::list(s, "Nearby", r, std::min(7, ui::listRows(s)), "", ui::listRows(s) < 7 ? "More" : nullptr, 1, 2); save(s, p + "around.png");
-      { ui::MenuRow q[8]; const char* n2[] = {"AirTag", "iPhone, iPad or Mac", "Kitchen speaker", "Samsung device", "Bose headphones", "Unnamed device", "AirPods Pro", "Windows PC"}; const char* u2[] = {"Close, 4 min", "Very close, 31 min", "Close, 60 min, Sonos speaker", "Far, 12 min", "Far, 3 min", "Very far, 1 min", "Far, 8 min", "Far, 22 min"};
-        for (int i = 0; i < 8; i++) { snprintf(q[i].left, 40, "%s", n2[i]); snprintf(q[i].under, 48, "%s", u2[i]); q[i].right[0] = 0; q[i].icon = i ? type::Icon::Bluetooth : type::Icon::Pin; if (i == 1) { snprintf(q[i].right, 24, "Safe"); q[i].tone = ui::Tone::Good; } }
+      { ui::MenuRow q[8]; const char* n2[] = {"AirTag", "iPhone, iPad or Mac", "Kitchen speaker", "Android phone", "Bose headphones", "iPhone, iPad or Mac", "AirPods Pro", "Windows PC"}; const char* u2[] = {"Close, here 4 min", "Very close, here 31 min", "Close, here 60 min, Sonos speaker", "Close, tap to see all", "Close, heard 30 s ago", "Far, tap to see all", "Far, here 8 min", "Far, just arrived"};
+        for (int i = 0; i < 8; i++) { snprintf(q[i].left, 40, "%s", n2[i]); snprintf(q[i].under, 48, "%s", u2[i]); q[i].right[0] = 0; q[i].icon = i ? type::Icon::Bluetooth : type::Icon::Pin; if (i == 1) { snprintf(q[i].right, 24, "Safe"); q[i].tone = ui::Tone::Good; } if (i == 3 || i == 5) snprintf(q[i].right, 24, i == 3 ? "4" : "9"); }
         ui::list(s, "Bluetooth", q, ui::listRows(s), "", "More", 1, 4); save(s, p + "bluetooth.png");
         const char* n3[] = {"Your router (TP-Link)", "Kitchen-iPad", "Sonos device", "Phone or laptop, private", "Hikvision camera", "Pixel-8", "LG device", "HP device"}; const char* u3[] = {"192.168.1.1", "192.168.1.12", "192.168.1.15", "192.168.1.20", "192.168.1.33", "192.168.1.40, quiet for 12 min", "192.168.1.41", "192.168.1.52"};
         for (int i = 0; i < 8; i++) { snprintf(q[i].left, 40, "%s", n3[i]); snprintf(q[i].under, 48, "%s", u3[i]); q[i].right[0] = 0; q[i].tone = ui::Tone::Plain; q[i].icon = type::Icon::Router; }
@@ -78,7 +78,7 @@ static const char* const st[] = {"Baby Taro", "Toddler Boba", "Fox Scout", "Sky 
         ui::MenuRow q[8]; const char* a[] = {"Cameras", "Your WiFi's locks", "Trackers", "Flipper Zeros", "Skimmer parts", "Hacking tools", "Attacks"}; const char* b[] = {"1 found", "Tip", "OK", "OK", "OK", "OK", "OK"};
         for (int i = 0; i < 7; i++) { snprintf(q[i].left, 40, "%s", a[i]); snprintf(q[i].right, 24, "%s", b[i]); snprintf(q[i].under, 48, "%s", i == 0 ? "Tap to hunt" : i == 1 ? "One thing to fix, tap" : i == 6 ? "None during the sweep" : i == 2 ? "1 near, nothing odd" : "Nothing unusual"); static const type::Icon ic[] = {type::Icon::Camera, type::Icon::Router, type::Icon::Pin, type::Icon::Chip, type::Icon::CreditCard, type::Icon::Wrench, type::Icon::ShieldAlert}; q[i].icon = ic[i]; q[i].tone = i < 2 ? ui::Tone::Look : ui::Tone::Good; }
         { ui::MenuRow l[8]; const char* w[] = {"Flipper Zero nearby", "WiFi knock-off attack", "Tracker staying near you", "New device on your WiFi", "Possible camera", "Bluetooth pop-up flood", "Port scan", "Fake copy of your WiFi"};
-          for (int i = 0; i < 8; i++) { snprintf(l[i].left, 40, "%s", w[i]); snprintf(l[i].under, 48, "%d min ago", i * 7 + 2); l[i].right[0] = 0; bool red = i == 1 || i == 2 || i == 5 || i == 6 || i == 7; l[i].icon = red ? type::Icon::ShieldAlert : type::Icon::Info; l[i].tone = red ? ui::Tone::Bad : ui::Tone::Look; }
+          for (int i = 0; i < 8; i++) { snprintf(l[i].left, 40, "%s", w[i]); snprintf(l[i].under, 48, "%d min ago", i * 7 + 2); l[i].right[0] = 0; if (!i || i == 3) snprintf(l[i].right, 24, i ? "x2" : "x12"); bool red = i == 1 || i == 2 || i == 5 || i == 6 || i == 7; l[i].icon = red ? type::Icon::ShieldAlert : type::Icon::Info; l[i].tone = red ? ui::Tone::Bad : ui::Tone::Look; }
           ui::list(s, "Log", l, ui::listRows(s), "", "More", 1, 6, "Clear"); save(s, p + "log.png");
           static const char* const c[] = {"Log and devices", "Log only", "Keep all"}; ui::menu(s, "What to clear?", "Found devices count again from zero. Saved devices and points stay.", c, 3); save(s, p + "clearlog.png"); ui::list(s, "Log", l, 0, "Nothing has happened yet.", nullptr, 1, 0, "Clear"); save(s, p + "logempty.png"); }
         ui::list(s, "Worth a look", q, std::min(7, ui::listRows(s)), "", ui::listRows(s) < 7 ? "More" : nullptr, 1, 2); save(s, p + "results.png");

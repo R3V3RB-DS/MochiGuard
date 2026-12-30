@@ -37,7 +37,9 @@ struct BleRecord {
   Clues clues;
   bool privateAddress = false;  // made up, so it says nothing about the maker
   int8_t rssi = 0;
+  Strength strength;
   uint32_t firstSeen = 0, lastSeen = 0;
+  uint32_t since = 0;       // like firstSeen, but also counts the time under its earlier addresses. Only to show
   uint32_t aloneSince = 0;  // for a tracker, when it was first heard away from its owner
   uint32_t offersSince = 0;
   uint16_t offer = 0;       // the gadget its last pairing message claimed to be
@@ -46,12 +48,15 @@ struct BleRecord {
   bool reported = false;
   bool used = false;
   bool hidden = false;      // cleared by the person, until it is heard again
-  // Near now, for the counters and lists. Detection remembers for longer. Something heard only once was just passing by.
+  uint16_t minutes() const { return uint16_t((lastSeen - (notable() ? firstSeen : since)) / 60000); }
+  bool notable() const { return isTracker(kind) || isCamera(kind) || kind == BleKind::Flipper || kind == BleKind::SkimmerModule; }
+  // Phones swap this kind of address every quarter of an hour or so. The two top bits say which kind it is.
+  bool changing() const { return privateAddress && source == Source::Ble && mac.b[0] >> 6 != 3; }
+  // In range now, for the counters and lists. Detection remembers for longer. Something heard only once was just passing by.
   bool near(uint32_t now) const {
     if (!used || hidden) return false;
-    bool notable = isTracker(kind) || isCamera(kind) || kind == BleKind::Flipper || kind == BleKind::SkimmerModule;
-    // Classic Bluetooth is only looked for every 90 seconds.
-    return now - lastSeen < (source == Source::Classic ? 200000u : notable ? 180000u : 60000u) && (notable || source == Source::Classic || hits > 1);
+    // Classic Bluetooth is only looked for every 90 seconds. A swapped address never comes back, so let go of it soon.
+    return now - lastSeen < (source == Source::Classic ? 200000u : notable() ? 180000u : changing() ? 25000u : 60000u) && (notable() || source == Source::Classic || hits > 1);
   }
 };
 
@@ -71,6 +76,7 @@ class BleDetector {
  private:
   BleRecord& record(const Mac& m, uint32_t now);
   void follow(BleRecord& fresh, uint32_t now);
+  void recognise(BleRecord& fresh, uint32_t now);
   Mac from_, to_;
   bool moved_ = false;
   void emit(Threat t, const BleRecord& r, const char* detail);

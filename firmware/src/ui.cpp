@@ -647,7 +647,7 @@ static Button actionBox(Gfx& g) { int w = big(g) ? 110 : 78, h = headHeight(g) -
 
 void list(Gfx& g, const char* head, const MenuRow* rows, int count, const char* empty, const char* right, int page, int pages, const char* action) {
   int W = g.width(), H = g.height(), m = margin(g);
-  static const struct { const char* s; Icon i; } heads[] = {{"Nearby", Icon::Pin}, {"Bluetooth", Icon::Bluetooth}, {"Other Bluetooth", Icon::Bluetooth}, {"On your WiFi", Icon::Router}, {"WiFi networks", Icon::Wifi}, {"Cameras", Icon::Camera}, {"Learn", Icon::Learn}, {"Badges", Icon::Trophy}, {"Log", Icon::Log}, {"Saved devices", Icon::Saved}, {"All clear", Icon::Shield}, {"Worth a look", Icon::ShieldAlert}};
+  static const struct { const char* s; Icon i; } heads[] = {{"Nearby", Icon::Pin}, {"Bluetooth", Icon::Bluetooth}, {"Other Bluetooth", Icon::Bluetooth}, {"Look-alikes", Icon::Bluetooth}, {"On your WiFi", Icon::Router}, {"WiFi networks", Icon::Wifi}, {"Cameras", Icon::Camera}, {"Learn", Icon::Learn}, {"Badges", Icon::Trophy}, {"Log", Icon::Log}, {"Saved devices", Icon::Saved}, {"All clear", Icon::Shield}, {"Worth a look", Icon::ShieldAlert}};
   Icon hi = Icon::Pin;
   for (auto& k : heads) if (!strcmp(k.s, head)) hi = k.i;
   g.startWrite();

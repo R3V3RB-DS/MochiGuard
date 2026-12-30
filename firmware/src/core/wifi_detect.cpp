@@ -186,6 +186,7 @@ void WifiDetector::onBeacon(const MgmtFrame& f, uint32_t now) {
   a.lastSeen = now;
   a.hidden = false;
   a.rssi = f.rssi;
+  a.strength.hear(f.rssi, 4);
   a.channel = f.apChannel ? f.apChannel : f.rxChannel;
   a.sec = f.sec;
   if (f.ssid[0]) memcpy(a.ssid, f.ssid, sizeof(a.ssid));

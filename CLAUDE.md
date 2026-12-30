@@ -49,9 +49,9 @@ update mark (`kFirmwareStamp`) and the old card log keep the old name, so that s
 
 ## Status
 
-- Version 14 is the newest, and the first to be published. Setup, the portal, no-WiFi mode, lists, log, fox hunt, full sweep, radar, grown-ups mode, heroes, the
+- Version 15 is the newest, and the first to be published. Setup, the portal, no-WiFi mode, lists, log, fox hunt, full sweep, radar, grown-ups mode, heroes, the
   mini game and updating from an Android phone through the portal (mobile data off, `http://4.3.2.1` in a normal browser) were confirmed on real boards with earlier versions.
-- About 60 KB of the 1.92 MB program slot is free. Working memory in the emulator, without Bluetooth: 87 KB free, 69 KB at the lowest. The portal's Settings page shows it for a real board.
+- About 55 KB of the 1.92 MB program slot is free. Working memory in the emulator, without Bluetooth: 85 KB free, 66 KB at the lowest. The portal's Settings page shows it for a real board.
   A memory card adds room for pictures and logs, not for program code.
 - Never confirmed on a real board: speaker, memory card, updating over home WiFi, power off and wake, WiFi attack, port scan, tracker
   and skimmer alerts, and every board except the two above.
@@ -70,7 +70,7 @@ Flashing the whole file at `0x0` erases the settings. Updating from the portal k
 ## Code layout (`firmware/`)
 
 - `src/core/`: detection logic with no Arduino code, so `tools/test.sh` can test it. Add a test with every detector.
-- `src/core/logbook`: details of saved devices. `src/core/journal`: the self-trimming event log.
+- `src/core/logbook`: details of saved devices. `src/core/journal`: the self-trimming event log, with one line for each device and one for each attack.
 - `src/core/guide`: the lessons and quiz questions, in plain words for children. Say what an attack does, never how to do one.
 - `art/characters.js`: the heroes as SVG. `tools/make_art.js` renders them into `src/art_data.h`, where hair and glow colours are left open so the board fills them in.
   All characters share one head position and one set of faces, so keep that when adding one.
@@ -79,6 +79,9 @@ Flashing the whole file at `0x0` erases the settings. Updating from the portal k
 - `src/type`: smooth letters, icons and rounded boxes. Always give the colour underneath: many boards can't read their screen back, so never use drawing that does.
 - `src/ui`: every screen. It also builds on a computer for `tools/preview.sh`.
 - `src/core/gadget`: says what a nameless device is. `src/core/maker_data.h` (made by `tools/make_makers.py`) takes 90 KB, so shorten that list first if space runs out.
+- `src/core/crowd`: finds records that are the same thing, for counters and lists only. The detectors must keep working on the full records. Never merge anything `notable()`.
+  Named devices count by name, but fixed addresses stay apart. Phones that can't be told apart share a row and are still counted one by one.
+  Counters take what is close by (`Strength`: from -75 dBm, until it drops below -81), and the home screen shows the middle one of five values.
 - `src/around`: what is near now, by type. How long something counts as near is in `near()` of `BleRecord` and `ApRecord`. The detectors remember for longer, so never shorten
   their memory to make a counter smaller.
 - `src/sweep`: the full sweep, one step at a time from the main loop, so detection and alerts carry on during it.

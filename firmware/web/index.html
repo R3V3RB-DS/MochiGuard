@@ -263,7 +263,8 @@ const scanners = {
   async bluetooth() {
     const n = await get('bluetooth');
     const items = n.items.sort((a, b) => (b.tracker - a.tracker) || (!!b.kind - !!a.kind) || (!!b.title - !!a.title) || b.rssi - a.rssi);
-    return [el('p', {class: 'dim'}, 'Trackers and other notable devices come first.'), el('div', {class: 'acts'}, btn('Listen harder for 20 seconds', () => post('scan', {type: 'bluetooth'}), 'main')),
+    const near = items.filter(x => !x.far).length;
+    return [el('p', {class: 'dim'}, `${near} close by, ${items.length - near} further away. Trackers and other notable devices come first. A phone can send from several made-up addresses at once, so some may be the same phone.`), el('div', {class: 'acts'}, btn('Listen harder for 20 seconds', () => post('scan', {type: 'bluetooth'}), 'main')),
       ...items.map(bleCard)];
   },
   async lan() {
@@ -375,7 +376,7 @@ async function logPage() {
   card().catch(() => {});
   draw(app, el('h1', {}, 'Log'), el('p', {class: 'dim'}, `The newest ${l.keeps} events. Older ones delete themselves.`),
     l.items.length ? l.items.map(x => el('div', {class: 'card ' + (x.critical ? 'red' : 'amber')}, el('div', {class: 'row'}, el('strong', {}, x.title), el('span', {class: 'dim'}, day(x.at))),
-      x.name && el('p', {}, x.name), x.mac && el('p', {class: 'dim'}, x.mac + (x.rssi ? `, ${x.rssi} dBm` : '')), x.hunt && el('div', {class: 'acts'}, hunt(x, '')))) : el('p', {}, 'Nothing has happened yet.'),
+      x.name && el('p', {}, x.name), x.times > 1 && el('p', {class: 'dim'}, `Seen ${x.times} times. The time is when it was last heard.`), x.mac && el('p', {class: 'dim'}, x.mac + (x.rssi ? `, ${x.rssi} dBm` : '')), x.hunt && el('div', {class: 'acts'}, hunt(x, '')))) : el('p', {}, 'Nothing has happened yet.'),
     cardBox,
     el('h2', {}, 'Clear'), el('p', {class: 'dim'}, 'Found devices count again from zero as %NAME% hears them. Saved devices and points stay.'),
     el('div', {class: 'acts'}, btn('Clear the log', async () => { if (sure('log')) { await post('reset', {what: 'log'}); logPage(); } }),

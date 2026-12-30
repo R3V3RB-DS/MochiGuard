@@ -57,10 +57,10 @@ static void finish(uint32_t now) {
   r.total = around::unusual(r.found);
   r.attacks = int(app.alerts.attackSigns() - signs);
   r.waiting = app.alerts.openCount();
-  int n[around::GroupCount];
-  around::count(n);
-  r.networks = n[around::Networks];
-  r.bluetooth = around::bluetooth();
+  int n[around::GroupCount], far[around::GroupCount];
+  around::count(n, far);
+  r.networks = n[around::Networks] + far[around::Networks];
+  r.bluetooth = around::bluetooth() + far[around::OtherBluetooth];
   r.devices = n[around::OnWifi];
   r.wifiTip = routerTip();
   if (r.clean()) app.alerts.allClear();

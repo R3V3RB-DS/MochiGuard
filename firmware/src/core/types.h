@@ -8,6 +8,20 @@
 
 namespace mc {
 
+// How strongly something is heard, evened out. It has to get clearly weaker before it stops being close, so it doesn't flip back and forth.
+struct Strength {
+  void hear(int8_t rssi, int slow = 8) {
+    if (!rssi) return;
+    x16_ = x16_ ? int16_t(x16_ + (rssi * 16 - x16_) / slow) : int16_t(rssi * 16);
+    close_ = value() > (close_ ? -81 : -75);
+  }
+  int8_t value() const { return int8_t(x16_ / 16); }  // 0 when never measured
+  bool far() const { return x16_ && !close_; }
+ private:
+  int16_t x16_ = 0;
+  bool close_ = false;
+};
+
 struct Mac {
   uint8_t b[6] = {0};
   Mac() = default;

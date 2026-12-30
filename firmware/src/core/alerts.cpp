@@ -39,7 +39,7 @@ void AlertCenter::report(const Event& e) {
       uint32_t gone = now_ - k->heard;
       if (gone < (serious ? kAgainMs : kDayMs)) {
         // Still written in the log when it comes back after a while.
-        if (gone > 1800000 && !serious) journal_.add(e, stamp());
+        if (gone > 1800000 && !serious) journal_.add(e, stamp()); else journal_.heard(e.threat, e.mac, e.name, stamp());
         if (!serious) k->heard = now_;
         return;
       }

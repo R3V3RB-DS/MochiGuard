@@ -2,6 +2,8 @@
 
 #include "camera_match.h"
 
+#include <stdlib.h>
+
 namespace mc {
 
 const char* bleKindName(BleKind k) {
@@ -190,7 +192,7 @@ BleRecord& BleDetector::record(const Mac& m, uint32_t now) {
   *victim = BleRecord();
   victim->used = true;
   victim->mac = m;
-  victim->firstSeen = now;
+  victim->firstSeen = victim->since = now;
   victim->lastSeen = now;
   return *victim;
 }
@@ -230,10 +232,25 @@ void BleDetector::follow(BleRecord& fresh, uint32_t now) {
   *old = BleRecord();
 }
 
+// The same for ordinary devices, only to show how long one has been here. A name is enough, however long it was quiet.
+void BleDetector::recognise(BleRecord& fresh, uint32_t now) {
+  const BleRecord* old = nullptr;
+  int found = 0;
+  for (const BleRecord& r : rec_) {
+    if (&r == &fresh || !r.used || r.notable() || !r.changing() || strcmp(r.name, fresh.name)) continue;
+    uint32_t quiet = now - r.lastSeen;
+    if (fresh.name[0]) { if (quiet < 600000 && (!old || now - r.since > now - old->since)) old = &r; found = 1; continue; }
+    if (r.clues.what != fresh.clues.what || r.clues.maker != fresh.clues.maker || quiet < 2500 || quiet > 15000 || abs(r.strength.value() - fresh.strength.value()) > 6) continue;
+    old = &r;
+    found++;
+  }
+  if (old && found == 1) fresh.since = old->since;
+}
+
 void BleDetector::onAdv(const Mac& mac, const uint8_t* adv, size_t len, int8_t rssi, uint32_t now, bool privateAddress) {
   BleInfo info = parseAdv(adv, len);
   BleRecord& r = record(mac, now);
-  if (now - r.lastSeen > 300000) { r.firstSeen = r.aloneSince = now; r.hits = 0; r.reported = false; }
+  if (now - r.lastSeen > 300000) { r.firstSeen = r.aloneSince = r.since = now; r.hits = 0; r.reported = false; }
   char d[72];
   if (!listening_ || now - lastAdv_ > 60000) listeningSince_ = now;
   listening_ = true;
@@ -264,10 +281,12 @@ void BleDetector::onAdv(const Mac& mac, const uint8_t* adv, size_t len, int8_t r
     r.offer = info.offer;
     if (r.offers >= kOffers[int(sens_)]) { flood("One device posing as %d others", r.offers); r.offers = 0; r.offersSince = now; }
   }
+  if (now - r.lastSeen > 60000) r.strength = Strength();
   r.source = Source::Ble;
   r.lastSeen = now;
   r.hidden = false;
   r.rssi = rssi;
+  r.strength.hear(rssi);
   if (r.hits < 0xFFFF) r.hits++;
   if (info.name[0]) memcpy(r.name, info.name, sizeof(r.name));
   r.privateAddress = privateAddress;
@@ -281,6 +300,7 @@ void BleDetector::onAdv(const Mac& mac, const uint8_t* adv, size_t len, int8_t r
     r.kind = info.kind;
     if (first && isTracker(r.kind) && r.hits == 1) follow(r, now);
   }
+  if (r.hits == 3 && r.changing() && !r.notable()) recognise(r, now);
 
   if (r.reported) return;
   if (worthWatching(r.kind)) {
@@ -308,11 +328,11 @@ void BleDetector::onAdv(const Mac& mac, const uint8_t* adv, size_t len, int8_t r
 
 void BleDetector::onClassic(const Mac& mac, const char* name, int8_t rssi, uint32_t now, uint32_t deviceClass) {
   BleRecord& r = record(mac, now);
-  if (now - r.lastSeen > 300000) { r.firstSeen = now; r.hits = 0; r.reported = false; }
+  if (now - r.lastSeen > 300000) { r.firstSeen = r.since = now; r.hits = 0; r.reported = false; }
   r.source = Source::Classic;
   r.lastSeen = now;
   r.hidden = false;
-  if (rssi) r.rssi = rssi;
+  if (rssi) { r.rssi = rssi; r.strength.hear(rssi, 2); }
   if (r.hits < 0xFFFF) r.hits++;
   if (Gadget g = gadgetFromClass(deviceClass); deviceClass && g > r.clues.what) r.clues.what = g;
   if (name && *name) cleanText(r.name, sizeof(r.name), reinterpret_cast<const uint8_t*>(name), strlen(name));

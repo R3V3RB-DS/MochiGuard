@@ -43,6 +43,7 @@ struct ApRecord {
   Mac bssid;
   char ssid[33] = {0};
   int8_t rssi = 0;
+  Strength strength;
   uint8_t channel = 0;
   Security sec;
   uint32_t lastSeen = 0;

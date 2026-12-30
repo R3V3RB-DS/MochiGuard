@@ -49,8 +49,7 @@ static uint32_t sizeOf(const char* path) {
 void begin(bool fitted) { state.possible = fitted; }
 
 void flush() {
-  int n = app.journal.pending();
-  if (!n || !mount()) return;
+  if (!app.journal.pending() || !mount()) return;
   if (sizeOf(kLog) > kMaxBytes) { SD.remove(kOld); SD.rename(kLog, kOld); }
   static constexpr const char* kBefore = "/mooncake-log.csv";  // its name up to version 12
   if (strcmp(kLog, kBefore) && !SD.exists(kLog) && SD.exists(kBefore)) SD.rename(kBefore, kLog);
@@ -58,14 +57,15 @@ void flush() {
   if (File f = SD.open(kLog, FILE_APPEND)) {
     ok = !fresh || f.print(mc::kCsvHead) > 0;
     char line[160];
-    for (int i = n - 1; i >= 0 && ok; i--) {  // oldest first
+    for (int i = app.journal.size() - 1; i >= 0 && ok; i--) {  // oldest first
+      if (!app.journal.pending(i)) continue;
       size_t len = mc::csvLine(app.journal.at(i), app.settings.v4.tzMinutes, line, sizeof(line));
       ok = f.write(reinterpret_cast<const uint8_t*>(line), len) == len;
     }
     f.close();
   }
   state.full = !ok;
-  if (ok) app.journal.written(n);
+  if (ok) app.journal.written();
   else Serial.println("[card] could not write the log");
   unmount();
 }

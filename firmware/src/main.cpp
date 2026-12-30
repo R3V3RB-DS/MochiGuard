@@ -32,12 +32,14 @@ enum class Page { Main, Devices, Log, PowerOff, Launch, Around, Group, Detail, R
 static Page page = Page::Main;
 static int pageStart = 0;
 // What the rows on screen stand for, and the one that was tapped.
-struct Pick { Mac mac; char name[33] = {0}; char note[96] = {0}; bool hunt = false; Topic topic = Topic::Count; Event ev; int index = 0; };
+struct Pick { Mac mac; char name[33] = {0}; char note[96] = {0}; bool hunt = false; Topic topic = Topic::Count; Event ev; int index = 0; uint32_t kin = 0; };
 static Pick rowPick[8], picked;
 static int rowCount = 0;
 static Page backPage = Page::Main;
 static int backStart = 0;
 static around::Group group = around::Trackers;
+static uint32_t kin = 0;      // set while the devices behind one look-alikes row are listed
+static int kinStart = 0;      // and the page that row was on
 static bool tapHero = false;                // or whether it landed on the hero
 static int tapTile = -1;                    // the counter on the home screen that the first tap landed on
 static bool grewNow = false, backToMenu = false, showWhy = false;
@@ -343,7 +345,10 @@ static void readRadio(uint32_t now) {
     if (s.classic) app.ble.onClassic(s.mac, reinterpret_cast<const char*>(s.data), s.rssi, now, s.deviceClass);
     else app.ble.onAdv(s.mac, s.data, s.len, s.rssi, now, s.privateAddress);
     Mac from, to;
-    if (app.ble.moved(from, to) && view == View::Hunt && target.mac == from) target.mac = to;  // keep on its trail
+    if (app.ble.moved(from, to)) {  // keep on its trail
+      app.journal.moved(from, to);
+      if (view == View::Hunt && target.mac == from) target.mac = to;
+    }
     app.alerts.sighting(s.mac, s.classic ? Source::Classic : Source::Ble, s.rssi, 0);
     if (view == View::Hunt && target.source != Source::Wifi && s.mac == target.mac) huntSample(s.rssi);
   }
@@ -485,6 +490,11 @@ static void followNetwork(uint32_t now) {
 static uint32_t deviceId(const Mac& m) { return fnv1a(m.b, 6); }
 
 // Heroes grow on whatever detection already found. Nothing here affects alerts.
+static Threat threatOf(around::Group g) {
+  return g == around::Trackers ? Threat::Tracker : g == around::Cameras ? Threat::Camera : g == around::Flippers ? Threat::Flipper
+         : g == around::Skimmers ? Threat::Skimmer : g == around::Tools ? Threat::HackGadget : Threat::Count;
+}
+
 static void feedTeam(uint32_t now) {
   static uint32_t next = 0, lastAlert = 0;
   static art::Look before = app.look();
@@ -497,7 +507,15 @@ static void feedTeam(uint32_t now) {
     Find f = kinds[i.group];
     if (f != Find::Count) app.team.find(f, deviceId(i.mac), millis());
     app.team.meet(i.topic);
-  }, nullptr);
+  }, nullptr, true);
+  // A device in the log keeps its line, with when it was last heard.
+  static uint32_t nextHeard = 0;
+  if (int32_t(now - nextHeard) >= 0) {
+    nextHeard = now + 20000;
+    around::each([](const around::Item& i, void*) {
+      if (threatOf(i.group) != Threat::Count && i.ago < 20000) app.journal.heard(threatOf(i.group), i.mac, i.name, clockNow() ? clockNow() : millis() / 1000 + 1);
+    }, nullptr, true);
+  }
   // Things in the saved log were met too.
   static bool recalled = false;
   if (!recalled) { recalled = true; for (int i = 0; i < app.journal.size(); i++) app.team.meet(topicOf(app.journal.at(i).threat)); }
@@ -532,7 +550,8 @@ static void drawHome(bool full) {
   static char status[64];
   int near[around::GroupCount];
   around::count(near);
-  int devices = near[around::OnWifi], bluetooth = around::bluetooth(), networks = near[around::Networks];
+  int devices = near[around::OnWifi], bluetooth, networks;
+  around::steady(bluetooth, networks);
   uint32_t now = millis();
   bool on = radio::online();
   bool btOff = app.btTried && !app.btOk;
@@ -661,25 +680,25 @@ static const char kClearText[] = "Found devices count again from zero. Saved dev
 
 static int pageTotal() {
   if (page == Page::Around) return around::GroupCount;
-  if (page == Page::Group && group == around::AllBluetooth) return around::bluetooth();
-  if (page == Page::Group) { int n[around::GroupCount]; around::count(n); return n[group]; }
+  if (page == Page::Group) return around::rows(group, kin);
   if (page == Page::Guide) return int(Topic::Count);
   if (page == Page::Badges) return Team::kBadges;
   if (page == Page::Results) return around::OtherBluetooth + 2;
   return page == Page::Devices ? app.lists.size() : app.journal.size();
 }
 
-static const char* signalWord(int rssi) { return !rssi ? "" : rssi > -55 ? "Very close" : rssi > -70 ? "Close" : rssi > -85 ? "Far" : "Very far"; }
+static const char* signalWord(const around::Item& i) { return !i.rssi ? "In range" : i.rssi > -55 ? "Very close" : !i.far ? "Close" : i.rssi > -90 ? "Far" : "Very far"; }
 
 static const type::Icon kGroupIcon[] = {type::Icon::Pin, type::Icon::Camera, type::Icon::Chip, type::Icon::CreditCard, type::Icon::Wrench, type::Icon::Bluetooth, type::Icon::Wifi, type::Icon::Router};
-static void aroundRow(int i, ui::MenuRow& r, int total) {
+static void aroundRow(int i, ui::MenuRow& r, int total, int far) {
   auto g = around::Group(i);
   snprintf(r.left, sizeof(r.left), "%s", around::title(g));
   r.icon = kGroupIcon[i];
   if (total && g < around::OtherBluetooth) r.tone = ui::Tone::Look;
   snprintf(r.right, sizeof(r.right), "%d", total);
   around::Item it;
-  if (!total) { snprintf(r.under, sizeof(r.under), "None heard"); return; }
+  if (!total) { snprintf(r.under, sizeof(r.under), far ? "None close, %d far" : "None heard", far); return; }
+  if (far) { snprintf(r.under, sizeof(r.under), "Close by, plus %d far", far); return; }
   if (g != around::Trackers) { if (around::page(g, 0, &it, 1)) snprintf(r.under, sizeof(r.under), g == around::OnWifi ? "Tap to see who is on it" : "Nearest: %.36s", it.name); return; }
   int longest = -1;
   static around::Item near[8];
@@ -723,18 +742,14 @@ static void resultRow(int k, ui::MenuRow& r) {
   }
 }
 
-static Threat threatOf(around::Group g) {
-  return g == around::Trackers ? Threat::Tracker : g == around::Cameras ? Threat::Camera : g == around::Flippers ? Threat::Flipper
-         : g == around::Skimmers ? Threat::Skimmer : g == around::Tools ? Threat::HackGadget : Threat::Count;
-}
 
 // The rows of a list page, and what each stands for.
 static void fillRows(ui::MenuRow* rows, int fit) {
   rowCount = 0;
-  int total = pageTotal(), counts[around::GroupCount];
-  if (page == Page::Around) around::count(counts);
+  int total = pageTotal(), counts[around::GroupCount], far[around::GroupCount];
+  if (page == Page::Around) around::count(counts, far);
   static around::Item found[8];
-  if (page == Page::Group) total = std::min(total, pageStart + around::page(group, pageStart, found, std::min(fit, 8)));
+  if (page == Page::Group) total = std::min(total, pageStart + around::page(group, pageStart, found, std::min(fit, 8), kin));
   for (int i = pageStart; i < total && rowCount < fit; i++) {
     ui::MenuRow& r = rows[rowCount];
     Pick& p = rowPick[rowCount];
@@ -761,7 +776,7 @@ static void fillRows(ui::MenuRow* rows, int fit) {
       p.index = resultAt(i);
       resultRow(p.index, r);
     } else if (page == Page::Around) {
-      aroundRow(i, r, counts[i]);
+      aroundRow(i, r, counts[i], far[i]);
     } else if (page == Page::Group) {
       const around::Item& it = found[i - pageStart];
       it.mac.str(mac);
@@ -775,14 +790,20 @@ static void fillRows(ui::MenuRow* rows, int fit) {
       snprintf(r.right, sizeof(r.right), "%s", k == ListKind::Allow ? "Safe" : k == ListKind::Save ? "Saved" : k == ListKind::Block ? "Blocked" : "");
       r.icon = kGroupIcon[it.group];
       r.tone = k == ListKind::Allow ? ui::Tone::Good : k == ListKind::Block ? ui::Tone::Bad : ui::Tone::Plain;
-      const char* sep = it.what[0] ? ", " : "";
+      const char* sep = it.what[0] || it.points > 1 ? ", " : "";
+      char points[24], heard[24];
+      snprintf(points, sizeof(points), "%u access points", it.points);
+      if (it.ago < 15000) snprintf(heard, sizeof(heard), it.minutes ? "here %u min" : "just arrived", it.minutes);
+      else if (it.ago < 60000) snprintf(heard, sizeof(heard), "heard %u s ago", unsigned(it.ago / 15000 * 15));
+      else snprintf(heard, sizeof(heard), "heard %u min ago", unsigned(it.ago / 60000));
       char ip[16];
       ipStr(it.ip, ip);
       if (it.source == Source::Lan && it.ago > 600000) snprintf(r.under, sizeof(r.under), "%s, quiet for %u min", ip, unsigned(it.ago / 60000));
       else if (it.source == Source::Lan) snprintf(r.under, sizeof(r.under), "%s%s%s", ip, sep, it.what);
-      else if (it.source == Source::Wifi) snprintf(r.under, sizeof(r.under), "%s, channel %u%s%s", signalWord(it.rssi), it.channel, sep, it.what);
-      else if (it.ownerNear) snprintf(r.under, sizeof(r.under), "%s, with its owner", signalWord(it.rssi));
-      else snprintf(r.under, sizeof(r.under), "%s, %u min%s%s", signalWord(it.rssi), it.minutes, sep, it.what);
+      else if (it.source == Source::Wifi) snprintf(r.under, sizeof(r.under), "%s, channel %u%s%s", signalWord(it), it.channel, sep, it.points > 1 ? points : it.what);
+      else if (it.alike > 1) { p.kin = it.kin; snprintf(r.under, sizeof(r.under), "%s, tap to see all", signalWord(it)); snprintf(r.right, sizeof(r.right), "%u", it.alike); }
+      else if (it.ownerNear) snprintf(r.under, sizeof(r.under), "%s, with its owner", signalWord(it));
+      else snprintf(r.under, sizeof(r.under), "%s, %s%s%s", signalWord(it), heard, sep, it.what);
       snprintf(p.note, sizeof(p.note), "%s. %s", mac, r.under);
     } else if (page == Page::Devices) {
       const ListEntry& e = app.lists.at(i);
@@ -812,7 +833,10 @@ static void fillRows(ui::MenuRow* rows, int fit) {
       r.icon = red ? type::Icon::ShieldAlert : type::Icon::Info;
       r.tone = red ? ui::Tone::Bad : ui::Tone::Look;
       snprintf(r.under, sizeof(r.under), "%s%s%s", when, e.name[0] || !e.mac.isZero() ? ", " : "", e.name[0] ? e.name : e.mac.isZero() ? "" : mac);
-      snprintf(p.note, sizeof(p.note), "%s, %s. %s", what, when, e.mac.isZero() ? "" : mac);
+      if (e.times() > 1) snprintf(r.right, sizeof(r.right), "x%d", e.times());
+      char seen[40] = "";
+      if (e.times() > 1) snprintf(seen, sizeof(seen), "seen %d times, last ", e.times());
+      snprintf(p.note, sizeof(p.note), "%s, %s%s. %s", what, seen, when, e.mac.isZero() ? "" : mac);
     }
     rowCount++;
   }
@@ -906,7 +930,7 @@ static void drawMix(bool force) {
   around::each([](const around::Item& i, void* v) {
     if (i.source == Source::Wifi || i.source == Source::Lan) return;
     ui::Bar* q = static_cast<ui::Bar*>(v);
-    if (i.rssi) q[i.rssi > -55 ? 0 : i.rssi > -75 ? 1 : 2].value++;
+    if (i.rssi) q[i.rssi > -55 ? 0 : !i.far ? 1 : 2].value++;
     if (i.minutes >= 30) q[3].value++;
     if (!i.named) q[4].value++;
   }, b);
@@ -1017,7 +1041,7 @@ static void drawMenu(bool force) {
   uint32_t h = fnv1a(rows, sizeof(rows[0]) * size_t(rowCount)) ^ uint32_t(more) ^ uint32_t(rowCount) << 8 ^ uint32_t(pageTotal()) << 16;
   if (!force && h == drawnHash) return;
   drawnHash = h;
-  const char* head = page == Page::Devices ? "Saved devices" : page == Page::Around ? "Nearby" : page == Page::Results ? (sweep::result().clean() ? "All clear" : "Worth a look") : page == Page::Guide ? "Learn" : page == Page::Badges ? "Badges" : page == Page::Group ? around::title(group) : "Log";
+  const char* head = page == Page::Devices ? "Saved devices" : page == Page::Around ? "Nearby" : page == Page::Results ? (sweep::result().clean() ? "All clear" : "Worth a look") : page == Page::Guide ? "Learn" : page == Page::Badges ? "Badges" : page == Page::Group ? kin ? "Look-alikes" : around::title(group) : "Log";
   const char* empty = page == Page::Devices ? "None yet. Press Allow on an alert to add one." : page == Page::Group && group == around::OnWifi ? PRODUCT_NAME " is not on a WiFi now, or is still looking." : page == Page::Group ? "None near right now. Still listening." : "Nothing has happened yet.";
   int fit = std::max(1, ui::listRows(g));
   ui::list(g, head, rows, rowCount, empty, more ? "More" : pageStart ? "Top" : nullptr, pageStart / fit + 1, (pageTotal() + fit - 1) / fit, page == Page::Log ? "Clear" : nullptr);
@@ -1055,7 +1079,7 @@ static void pickItem(const around::Item& it) {
   snprintf(picked.name, sizeof(picked.name), "%s", it.name);
   snprintf(picked.ev.name, sizeof(picked.ev.name), "%.20s", it.name);
   picked.topic = it.topic;
-  snprintf(picked.note, sizeof(picked.note), "%s. %s%s%s", mac, signalWord(it.rssi), it.what[0] ? ", " : "", it.what);
+  snprintf(picked.note, sizeof(picked.note), "%s. %s%s%s", mac, signalWord(it), it.what[0] ? ", " : "", it.what);
 }
 
 static void react(Team::Touch what, type::Icon with) {
@@ -1285,18 +1309,20 @@ static void onMenuTap(const Screen::Tap& t) {
       ui::ListHit hit = ui::listHit(g, t.x, t.y, row, page == Page::Log ? "Clear" : nullptr);
       if (hit == ui::ListHit::Action) { openMenu(Page::ClearLog); break; }
       if (hit == ui::ListHit::More && !pageStart && rowCount >= pageTotal()) hit = ui::ListHit::Back;  // one page: Back fills the row
+      if (hit == ui::ListHit::Back && page == Page::Group && kin) { kin = 0; openPage(Page::Group, kinStart); break; }
       if (hit == ui::ListHit::Back) { if (page == Page::Group && groupBack == Page::Main) show(View::Home); else openMenu(page == Page::Group ? groupBack : page == Page::Badges ? Page::Tools : page == Page::Devices ? Page::Settings : Page::Main); }
       else if (hit == ui::ListHit::More && (pageStart || pageStart + rowCount < pageTotal())) { pageStart = pageStart + rowCount < pageTotal() ? pageStart + rowCount : 0; redraw = true; }
       else if (hit == ui::ListHit::Row && row < rowCount) {
         if (page == Page::Badges) break;
-        if (page == Page::Around) { groupBack = Page::Around; group = around::Group(rowPick[row].index); openMenu(Page::Group); }
+        if (page == Page::Around) { groupBack = Page::Around; kin = 0; group = around::Group(rowPick[row].index); openMenu(Page::Group); }
         else if (page == Page::Results) {
           int k = rowPick[row].index;
-          if (k < around::OtherBluetooth) { groupBack = Page::Results; group = around::Group(k); openMenu(Page::Group); }
+          if (k < around::OtherBluetooth) { groupBack = Page::Results; kin = 0; group = around::Group(k); openMenu(Page::Group); }
           else if (k == around::OtherBluetooth) openMenu(Page::Log);
           else openLesson(Topic::Networks, 3, Page::Results);
         }
         else if (page == Page::Guide) { guideStart = pageStart; openLesson(rowPick[row].topic, 0, Page::Guide); }
+        else if (page == Page::Group && rowPick[row].kin) { kin = rowPick[row].kin; kinStart = pageStart; openMenu(Page::Group); }
         else { picked = rowPick[row]; backPage = page; backStart = pageStart; openMenu(Page::Detail); }
       }
     }
@@ -1579,7 +1605,7 @@ void loop() {
     firstTapAt = 0;
     static const around::Group kTiles[] = {around::Trackers, around::Cameras, around::OnWifi, around::AllBluetooth, around::Networks};
     if (open && tapTile < 0 && tapHero) openRoom();
-    if (open && tapTile >= 0) { groupBack = Page::Main; group = kTiles[tapTile]; openMenu(Page::Group); }
+    if (open && tapTile >= 0) { groupBack = Page::Main; kin = 0; group = kTiles[tapTile]; openMenu(Page::Group); }
   }
   if (closeAt && int32_t(now - closeAt) >= 0) {
     closeAt = 0;

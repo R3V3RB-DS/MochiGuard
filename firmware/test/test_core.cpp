@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "../src/core/clock.h"
+#include "../src/core/crowd.h"
 #include "../src/core/team.h"
 #include "../src/core/game.h"
 #include "../src/core/firmware_file.h"
@@ -51,6 +52,10 @@ static Bytes beacon(const Mac& bssid, const std::string& ssid, uint8_t ch, int s
 static void feed(WifiDetector& d, const Bytes& b, uint32_t now, uint8_t ch = 6) {
   MgmtFrame f;
   if (parseMgmt(b.data(), b.size(), -50, ch, f)) d.onFrame(f, now);
+}
+static void feedAt(WifiDetector& d, const Bytes& b, uint32_t now, int rssi) {
+  MgmtFrame f;
+  if (parseMgmt(b.data(), b.size(), int8_t(rssi), 6, f)) d.onFrame(f, now);
 }
 
 static const Mac kHome = mac(1);
@@ -528,7 +533,7 @@ static void test_near_and_clear() {
   Capture c; BleDetector b(c); b.setTrackerMinutes(10);
   Bytes tag = {30, 0xFF, 0x4C, 0x00, 0x12, 0x19, 0x10}; tag.resize(31);
   Bytes gadget = {5, 0x09, 'J', 'B', 'L', '1'};
-  auto hear = [&](int id, const Bytes& a, uint32_t t) { b.onAdv(mac(uint8_t(id)), a.data(), a.size(), -60, t, true); };
+  auto hear = [&](int id, const Bytes& a, uint32_t t) { b.onAdv(mac(uint8_t(id)), a.data(), a.size(), -60, t, id == 2); };
   auto near = [&](uint32_t t) { int n = 0; for (int i = 0; i < BleDetector::kMax; i++) n += b.records()[i].near(t); return n; };
   hear(1, gadget, 1000); CHECK(near(1000) == 0);             // once: only passing by
   hear(1, gadget, 2000); CHECK(near(2000) == 1 && near(61000) == 1 && near(62000) == 0);
@@ -544,6 +549,94 @@ static void test_near_and_clear() {
   auto nets = [&](uint32_t t) { int n = 0; for (int i = 0; i < WifiDetector::kMaxAps; i++) n += w.aps()[i].near(t); return n; };
   CHECK(nets(2000) == 1 && nets(130000) == 0); w.hideAll(); CHECK(nets(2000) == 0 && w.findAp(mac(9)));
   feed(w, beacon(mac(9), "Cafe", 6, 1), 3000); CHECK(nets(3000) == 1);
+}
+
+// What the counters say about a crowd of simulated devices.
+struct Crowd {
+  Capture c; BleDetector b{c}; WifiDetector w{c}; bool rep[BleDetector::kMax]; uint8_t pts[WifiDetector::kMaxAps]; bool aprep[WifiDetector::kMaxAps];
+  int ble(uint32_t t, bool close = false) {
+    bleRepeats(b.records(), BleDetector::kMax, t, rep);
+    int n = 0;
+    for (int i = 0; i < BleDetector::kMax; i++) n += b.records()[i].near(t) && !rep[i] && !(close && b.records()[i].strength.far());
+    return n;
+  }
+  int raw(uint32_t t) { int n = 0; for (int i = 0; i < BleDetector::kMax; i++) n += b.records()[i].near(t); return n; }
+  int nets(uint32_t t, bool close = false) {
+    apRepeats(w.aps(), WifiDetector::kMaxAps, t, aprep, pts);
+    int n = 0;
+    for (int i = 0; i < WifiDetector::kMaxAps; i++) n += w.aps()[i].near(t) && !aprep[i] && !(close && w.aps()[i].strength.far());
+    return n;
+  }
+};
+static Mac swapped(int id, int turn) { Mac m = mac(uint8_t(id), uint8_t(turn)); m.b[0] = 0x40 | uint8_t(turn & 15); m.b[1] = uint8_t(id * 7); return m; }
+
+static void test_crowd() {
+  const Bytes apple = {7, 0xFF, 0x4C, 0x00, 0x10, 0x03, 0x01, 0x02}, android = {3, 0x03, 0xF3, 0xFE}, oppo = {10, 0x09, 'O', 'P', 'P', 'O', ' ', 'T', 'e', 's', 't'}, speaker = {6, 0x09, 'S', 'o', 'n', 'g', '1'};
+  auto hear = [](Crowd& q, const Mac& m, const Bytes& a, int rssi, uint32_t t, bool priv = true) { q.b.onAdv(m, a.data(), a.size(), int8_t(rssi), t, priv); };
+  { // Twenty phones that swap their address every few minutes, for an hour. The old way of counting is shown by raw().
+    Crowd q; uint32_t rnd = 7; auto dice = [&](int n) { rnd = rnd * 1103515245u + 12345u; return int(rnd >> 16) % n; };
+    int worst = 0, least = 99, swing = 0, shown = -1; Steady s;
+    for (uint32_t t = 1000; t < 3600000; t += 500) {
+      for (int p = 0; p < 20; p++) if (dice(3)) hear(q, swapped(p, int((t + uint32_t(p) * 17000u) / 240000u)), p % 2 ? apple : android, (p < 8 ? -60 : -90) - p % 4 * 2 + dice(9) - 4, t);
+      if (t % 3000 || t < 60000) continue;
+      int n = q.ble(t), close = q.ble(t, true);
+      worst = std::max(worst, n); least = std::min(least, n);
+      s.add(close); if (t < 90000) continue;
+      if (shown >= 0) swing = std::max(swing, abs(s.value() - shown));
+      shown = s.value(); CHECK(shown == 8);
+    }
+    printf("crowd of 20 phones: %d to %d counted, near counter %d, biggest jump %d\n", least, worst, shown, swing);
+    CHECK(least >= 19 && worst <= 22 && swing == 0 && !q.c.count(Threat::BleSpam));
+  }
+  { // One phone with a name that sends from two made-up addresses, and later from a third.
+    Crowd q; for (uint32_t t = 1000; t < 20000; t += 1000) { hear(q, swapped(1, 1), oppo, -60, t); hear(q, swapped(1, 2), oppo, -62, t); }
+    CHECK(q.raw(19000) == 2 && q.ble(19000) == 1);
+    for (uint32_t t = 320000; t < 340000; t += 1000) hear(q, swapped(1, 3), oppo, -60, t);
+    CHECK(q.ble(339000) == 1); const BleRecord* r = q.b.find(swapped(1, 3)); CHECK(r && r->minutes() == 5);
+  }
+  { // Two real speakers of the same make stay two. A speaker that uses both kinds of Bluetooth is one.
+    Crowd q; for (uint32_t t = 1000; t < 5000; t += 1000) { hear(q, mac(1), speaker, -60, t, false); hear(q, mac(9), speaker, -60, t, false); }
+    CHECK(q.ble(5000) == 2); q.b.onClassic(mac(33), "Song1", -60, 5000); CHECK(q.raw(5000) == 3 && q.ble(5000) == 2);
+    q.b.onClassic(mac(34), "Song1", -60, 5000); q.b.onClassic(mac(35), "Song1", -60, 5000); CHECK(q.ble(5000) == 3);
+    Crowd z; Bytes le = {9, 0x09, 'L', 'E', '-', 'S', 'o', 'n', 'g', '1'}; hear(z, mac(1), le, -60, 1000, false); hear(z, mac(1), le, -60, 2000, false); z.b.onClassic(mac(50), "Song1", -60, 2000);
+    CHECK(z.raw(2000) == 2 && z.ble(2000) == 1);
+  }
+  { // Tags are never put together, whatever they look like, and the detectors notice nothing.
+    Crowd q; Bytes tag = {30, 0xFF, 0x4C, 0x00, 0x12, 0x19, 0x10}; tag.resize(31);
+    for (uint32_t t = 1000; t < 700000; t += 5000) for (int k = 1; k < 4; k++) hear(q, swapped(k, 1), tag, -92, t);
+    CHECK(q.ble(699000) == 3 && q.c.count(Threat::Tracker) == 3);
+  }
+  { // A site with three access points, each with three named networks and a hidden one, on two channels. And a neighbour.
+    Crowd q; const char* names[] = {"Office", "Visitors", "Tools", ""};
+    for (uint32_t t = 1000; t < 9000; t += 1000) {
+      for (int ap = 0; ap < 3; ap++) for (int k = 0; k < 4; k++) {
+        Mac m = mac(uint8_t(ap), 5, uint8_t(0x10 + k)); m.b[0] = uint8_t(k * 4 + 2); feedAt(q.w, beacon(m, names[k], uint8_t(ap % 2 ? 6 : 1), 1), t, -55 - 10 * ap);
+      }
+      feedAt(q.w, beacon(mac(0xF0, 9), "Neighbour", 11, 1), t, -90);
+      feedAt(q.w, beacon(mac(0xF1, 40), "", 11, 1), t, -60);
+    }
+    CHECK(q.nets(9000) == 5 && q.nets(9000, true) == 4);
+    int three = 0; for (int i = 0; i < WifiDetector::kMaxAps; i++) three += q.w.aps()[i].near(9000) && !q.aprep[i] && q.pts[i] == 3;
+    CHECK(three == 3);
+    feedAt(q.w, beacon(mac(0x77, 77), "Office", 1, 0), 9000, -60); CHECK(q.nets(9000) == 6);  // an open copy stands out
+  }
+  Strength s; CHECK(!s.far() && !s.value()); s.hear(-70); CHECK(!s.far()); for (int i = 0; i < 60; i++) s.hear(-78); CHECK(!s.far()); for (int i = 0; i < 60; i++) s.hear(-86); CHECK(s.far()); for (int i = 0; i < 60; i++) s.hear(-78); CHECK(s.far());
+  Steady y; CHECK(!y.value()); y.add(3); y.add(7); CHECK(y.value() == 7); for (int v : {8, 8, 8, 30, 8, 0}) y.add(v); CHECK(y.value() == 8); y.clear(); CHECK(!y.value());
+}
+
+static void test_log_bundles() {
+  Journal j; Event f; f.threat = Threat::Flipper; f.mac = mac(1); snprintf(f.name, sizeof(f.name), "Testy");
+  Event c = f; c.threat = Threat::Camera; c.mac = mac(2); c.name[0] = 0; Event p; p.threat = Threat::PortScan; p.mac = mac(3);
+  j.add(f, 100); j.add(c, 200); j.add(p, 300); j.add(p, 400); j.written();
+  f.mac = mac(8); j.add(f, 500);  // a new address, the same name
+  CHECK(j.size() == 4 && j.at(0).clock == 500 && j.at(0).times() == 2 && j.at(0).mac == mac(8) && j.at(1).clock == 400 && j.pending(0) && !j.pending(1));
+  j.changed(); j.heard(Threat::Camera, mac(2), "", 600);
+  CHECK(j.size() == 4 && j.at(0).threat == Threat::Camera && j.at(0).clock == 600 && j.at(0).times() == 1 && !j.pending(0) && j.pending(1) && !j.changed());
+  j.heard(Threat::Camera, mac(9), "", 700); CHECK(j.size() == 4);
+  // A log from version 14: one line for each visit, and nothing useful in the spare bytes.
+  JournalEntry old[5]; for (int i = 0; i < 5; i++) { old[i].threat = i == 2 ? Threat::PortScan : Threat::Camera; old[i].mac = mac(i == 4 ? 6 : 5); old[i].clock = JournalEntry::kRealTime + uint32_t(i); old[i].times_ = 0x5A; old[i].check_ = 0; }
+  Journal k; CHECK(k.load(old, sizeof(old)) && k.size() == 3 && k.at(0).mac == mac(6) && k.at(1).times() == 3 && k.at(1).when() == JournalEntry::kRealTime + 3 && k.at(2).threat == Threat::PortScan);
+  Journal m; CHECK(m.load(k.blob(), k.blobSize()) && m.size() == 3 && m.at(1).times() == 3);
 }
 
 static void test_weeks_of_running() {
@@ -694,7 +787,7 @@ static void test_hci() {
 }
 
 static void test_firmware_file() {
-  CHECK(firmwareVersion() == 14);
+  CHECK(firmwareVersion() == 15);
   Bytes app(5000, 0x4D);  // full of the stamp's first letter
   app[0] = 0xE9; app[12] = app[13] = 0;
   std::string stamp = "MoonCake-firmware:27;";
@@ -737,7 +830,8 @@ static void test_clock_and_csv() {
   for (int i = 0; i < int(Threat::Count); i++) { e.threat = Threat(i); csvLine(e, 0, line, sizeof(line)); CHECK(line[strlen(line) - 1] == '\n'); }
   Journal j; Event ev; ev.threat = Threat::PortScan;
   for (int i = 0; i < 70; i++) j.add(ev, 1);
-  CHECK(j.pending() == 60); j.written(60); j.add(ev, 1); CHECK(j.pending() == 1); j.clear(); CHECK(j.pending() == 0);
+  auto waiting = [&] { int n = 0; for (int i = 0; i < j.size(); i++) n += j.pending(i); return n; };
+  CHECK(waiting() == 60); j.written(); CHECK(!j.pending()); j.add(ev, 1); CHECK(waiting() == 1 && j.pending(0)); j.clear(); CHECK(!j.pending());
 }
 
 static void test_team() {
@@ -838,7 +932,7 @@ static void test_no_nagging() {
     const Alert* c = a.current(); if (c) a.close(c->id); return c != nullptr; };
   const uint32_t H = 3600000;
   CHECK(say(Threat::Flipper, 1, "Bobbin", 1000));
-  CHECK(!say(Threat::Flipper, 1, "Bobbin", H) && j.size() == 2);   // back after a while: logged, not shown
+  CHECK(!say(Threat::Flipper, 1, "Bobbin", H) && j.size() == 1 && j.at(0).times() == 2 && j.at(0).clock == H / 1000 + 1);   // back after a while: logged, not shown
   CHECK(!say(Threat::Flipper, 2, "Bobbin", 2 * H));                // the same one with a new address
   CHECK(say(Threat::Flipper, 3, "Other", 2 * H));
   CHECK(!say(Threat::Flipper, 1, "Bobbin", 25 * H));               // a day counts from the last visit
@@ -919,7 +1013,7 @@ static void test_roaming() {
 int main() {
   test_parse_security(); test_parse_survives_garbage(); test_deauth(); test_evil_twin(); test_mesh_learned();
   test_clone_and_channel_move(); test_karma_flood_auth_pwn(); test_port_scan(); test_sweep_spoof_dhcp_new();
-  test_ble_kinds(); test_naming(); test_tag_changes_address(); test_lan_names(); test_tracker_following(); test_ble_spam_and_skimmer(); test_game(); test_lists_and_alerts(); test_one_attack_one_alert(); test_near_and_clear(); test_weeks_of_running(); test_text_and_time_wrap(); test_flipper_stays_quiet(); test_cameras(); test_journal(); test_starve_and_poison(); test_hci();
+  test_ble_kinds(); test_naming(); test_tag_changes_address(); test_lan_names(); test_tracker_following(); test_ble_spam_and_skimmer(); test_game(); test_lists_and_alerts(); test_one_attack_one_alert(); test_near_and_clear(); test_crowd(); test_log_bundles(); test_weeks_of_running(); test_text_and_time_wrap(); test_flipper_stays_quiet(); test_cameras(); test_journal(); test_starve_and_poison(); test_hci();
   test_firmware_file(); test_clock_and_csv(); test_late_clock(); test_team(); test_network_badge(); test_no_nagging(); test_all_clear(); test_huntable(); test_level_and_theft(); test_roaming();
   printf("%d checks, %d failed\n", checks, failures);
   return failures ? 1 : 0;
